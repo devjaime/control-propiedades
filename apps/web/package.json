@@ -12,12 +12,14 @@
   "dependencies": {
     "next": "16.2.12",
     "react": "19.2.7",
-    "react-dom": "19.2.7"
+    "react-dom": "19.2.7",
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
+    "@types/three": "0.188.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.2.12",
     "typescript": "5.9.3"
