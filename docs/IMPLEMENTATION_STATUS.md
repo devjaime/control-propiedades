@@ -65,6 +65,15 @@ Actualizado el 16 de julio de 2026.
 - Sugerencias trimestrales de revisión financiera, contractual, documental y de la propiedad.
 - Las alertas revisadas permanecen visibles en el calendario para conservar contexto.
 
+### Recorrido 3D y mejoras
+
+- Maqueta 3D y recorrido en primera persona generados desde un plano editable en metros.
+- Plano de partida DOCA 63 según las láminas de arquitectura L1 y L2, o un recinto vacío para otras propiedades.
+- Terreno con deslindes irregulares y cálculo de su superficie.
+- Fotografías del expediente ubicadas por recinto.
+- Mejoras marcadas sobre la casa con categoría, estado, prioridad, presupuesto y costo real; las descartadas no suman.
+- Control de versión y auditoría en cada cambio.
+
 ## Modelo y migraciones
 
 1. `00001_foundation.sql`: organizaciones, usuarios, propiedades y auditoría.
@@ -74,6 +83,8 @@ Actualizado el 16 de julio de 2026.
 5. `00005_lease_installment_schedule.sql`: calendario normalizado de cuotas y asignación planificada de pagos.
 6. `00006_contract_alerts_and_maintenance.sql`: ciclo contractual, IPC, restitución y mantenciones periódicas.
 7. `00007_lease_amendments_and_contract_terms.sql`: enmiendas, obligación contractual, acuerdos especiales e inspección de salida.
+
+Las migraciones 8 a 15 están en `migrations/`. `00016_property_tour_and_improvements.sql` agrega el plano 3D y las mejoras con presupuesto.
 
 ## Validaciones realizadas
 

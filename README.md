@@ -18,6 +18,7 @@ Funcionalidades disponibles:
 - Arriendo mensual dividido entre una y doce cuotas con días configurables.
 - Conciliación humana de depósitos y comprobante PDF con QR público verificable.
 - Alertas de pagos, vencimiento contractual, restitución, reajuste IPC y mantenciones.
+- Recorrido 3D de la propiedad con plano editable, fotos por recinto y mejoras con presupuesto.
 - Calendario trimestral de alertas y sugerencias de revisión.
 
 La aplicación se puede administrar también desde la terminal y desde agentes compatibles con MCP, como Claude o Hermes: ver [apps/mcp](apps/mcp/README.md).
