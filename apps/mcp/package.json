@@ -1,13 +1,15 @@
 {
   "name": "@control-propiedades/mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "bin": {
+    "control-propiedades": "src/cli.mjs",
     "control-propiedades-mcp": "src/index.js"
   },
   "scripts": {
-    "build": "node --check src/index.js",
+    "build": "node --check src/control-propiedades-core.mjs && node --check src/index.js && node --check src/cli.mjs && npm run sync-downloads",
+    "sync-downloads": "D=../web/public/downloads; cp src/index.js $D/control-propiedades-mcp.mjs && cp src/cli.mjs $D/control-propiedades-cli.mjs && cp src/control-propiedades-core.mjs $D/",
     "test": "node --test test/*.test.js",
     "start": "node src/index.js"
   },

@@ -309,6 +309,9 @@ func (app *application) createLease(w http.ResponseWriter, r *http.Request) {
 			}
 			lease.Installments = append(lease.Installments, item)
 		}
+		if err := revokeTenantPortalLinks(r.Context(), tx, person, propertyID, "lease.created"); err != nil {
+			return err
+		}
 		lease.TenantName, lease.TenantEmail = input.TenantName, strings.TrimSpace(input.TenantEmail)
 		lease.ScheduleKind, lease.AgreementNotes = input.ScheduleKind, strings.TrimSpace(input.AgreementNotes)
 		return audit(r.Context(), tx, person, "lease.created", "lease", lease.ID, nil, lease)
@@ -1260,6 +1263,7 @@ func (app *application) endLease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var tenantID, propertyID, startsOn string
+	var cancelledCharges int64
 	err = pgx.BeginFunc(r.Context(), app.db, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), `SELECT tenant_id,property_id,to_char(starts_on,'YYYY-MM-DD') FROM leases WHERE id=$1 AND organization_id=$2 AND status IN ('active','ending') FOR UPDATE`, leaseID, person.OrganizationID).Scan(&tenantID, &propertyID, &startsOn); err != nil {
 			return err
@@ -1275,13 +1279,20 @@ func (app *application) endLease(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = tx.Exec(r.Context(), `UPDATE notifications SET status='dismissed' WHERE organization_id=$1 AND entity_type='lease' AND entity_id=$2 AND status='unread'`, person.OrganizationID, leaseID)
 		_, _ = tx.Exec(r.Context(), `UPDATE tenants SET status='inactive',updated_at=now() WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM leases WHERE tenant_id=$1 AND status IN ('active','ending'))`, tenantID)
-		return audit(r.Context(), tx, person, "lease.ended", "lease", leaseID, previous, map[string]any{"status": input.Status, "ended_on": input.EndedOn, "reason": input.Reason})
+		cancelledCharges, err = cancelChargesAfterLeaseEnd(r.Context(), tx, person, leaseID, endedOn.Format("2006-01"))
+		if err != nil {
+			return err
+		}
+		if err := revokeTenantPortalLinks(r.Context(), tx, person, propertyID, "lease.ended"); err != nil {
+			return err
+		}
+		return audit(r.Context(), tx, person, "lease.ended", "lease", leaseID, previous, map[string]any{"status": input.Status, "ended_on": input.EndedOn, "reason": input.Reason, "cancelled_charges": cancelledCharges})
 	})
 	if err != nil {
 		writeError(w, http.StatusConflict, "lease_end_failed", "No fue posible cerrar el contrato vigente.")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"lease_id": leaseID, "property_id": propertyID, "status": input.Status})
+	writeJSON(w, http.StatusOK, map[string]any{"lease_id": leaseID, "property_id": propertyID, "status": input.Status, "cancelled_charges": cancelledCharges})
 }
 
 func (app *application) createMaintenanceSchedule(w http.ResponseWriter, r *http.Request) {
@@ -1417,7 +1428,7 @@ func (app *application) getRentalLedger(w http.ResponseWriter, r *http.Request) 
 		leaseValue = lease
 	}
 	charges := []chargeResponse{}
-	rows, err := app.db.Query(r.Context(), `SELECT id,period,charge_type,concept,to_char(due_date,'YYYY-MM-DD'),original_amount_minor,balance_minor,currency_code,status,COALESCE(notes,''),version FROM charges WHERE organization_id=$1 AND property_id=$2 AND period=$3 ORDER BY due_date,charge_type`, person.OrganizationID, propertyID, period)
+	rows, err := app.db.Query(r.Context(), `SELECT id,period,charge_type,concept,to_char(due_date,'YYYY-MM-DD'),original_amount_minor,balance_minor,currency_code,status,COALESCE(notes,''),version FROM charges WHERE organization_id=$1 AND property_id=$2 AND period=$3 AND status <> 'cancelled' ORDER BY (lease_id::text=$4) DESC,due_date,charge_type`, person.OrganizationID, propertyID, period, lease.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "ledger_read_failed", "No fue posible consultar los cobros.")
 		return
@@ -1475,7 +1486,7 @@ func (app *application) getRentalLedger(w http.ResponseWriter, r *http.Request) 
 	}
 	var receipt receiptResponse
 	var receiptValue any
-	if app.db.QueryRow(r.Context(), `SELECT rr.id,rr.document_id,rr.folio,rr.public_token,rr.verification_code,rr.status,to_char(rr.issued_at,'YYYY-MM-DD HH24:MI') FROM rent_receipts rr JOIN charges c ON c.id=rr.charge_id WHERE rr.organization_id=$1 AND rr.property_id=$2 AND c.period=$3 AND rr.status='valid'`, person.OrganizationID, propertyID, period).Scan(&receipt.ID, &receipt.DocumentID, &receipt.Folio, &receipt.PublicToken, &receipt.VerificationCode, &receipt.Status, &receipt.IssuedAt) == nil {
+	if app.db.QueryRow(r.Context(), `SELECT rr.id,rr.document_id,rr.folio,rr.public_token,rr.verification_code,rr.status,to_char(rr.issued_at,'YYYY-MM-DD HH24:MI') FROM rent_receipts rr JOIN charges c ON c.id=rr.charge_id WHERE rr.organization_id=$1 AND rr.property_id=$2 AND c.period=$3 AND rr.status='valid' ORDER BY (rr.lease_id::text=$4) DESC,rr.issued_at DESC LIMIT 1`, person.OrganizationID, propertyID, period, lease.ID).Scan(&receipt.ID, &receipt.DocumentID, &receipt.Folio, &receipt.PublicToken, &receipt.VerificationCode, &receipt.Status, &receipt.IssuedAt) == nil {
 		receiptValue = receipt
 	}
 	receiptHistory := []receiptHistoryResponse{}
