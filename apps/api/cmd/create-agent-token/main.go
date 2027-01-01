@@ -58,7 +58,7 @@ func main() {
 		INSERT INTO api_tokens (
 			organization_id, user_id, name, token_prefix, token_hash, scopes, expires_at, created_by
 		) VALUES ($1, $2, 'Hermes Agent local', $3, $4,
-			ARRAY['property:read','incident:read','incident:update','rent:read','document:write','rent:write']::text[],
+			ARRAY['property:read','incident:read','incident:update','rent:read','document:write','rent:write','lease:read','lease:write']::text[],
 			now() + interval '180 days', $2)
 	`, organizationID, userID, prefix, digest[:])
 	if err != nil {

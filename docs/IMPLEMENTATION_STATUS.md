@@ -38,6 +38,9 @@ Actualizado el 16 de julio de 2026.
 - Separación explícita entre la obligación contractual original y un acuerdo especial de pago en cuotas.
 - Correcciones mediante enmiendas auditadas, sin modificar el arrendatario ni períodos que ya tienen pagos.
 - Aviso configurable para renovación y anticipación en meses y días para solicitar la restitución.
+- Al cerrar un contrato se anulan los arriendos automáticos sin pagos de los meses posteriores y se revoca el portal del arrendatario.
+- El portal muestra sólo pagos, comprobantes e incidentes desde el inicio del contrato al que pertenece.
+- CLI y MCP para cerrar, crear y corregir contratos, cobros, pagos y portal, con confirmación explícita y auditoría.
 - Reajuste por IPC programado como alerta; nunca cambia la renta sin revisión humana.
 
 ### Cobros, pagos y comprobantes
@@ -99,7 +102,6 @@ Las migraciones 8 a 15 están en `migrations/`. `00016_property_tour_and_improve
 - Renovación contractual mediante anexos y aprobación humana explícita.
 - Reversión auditada de pagos y reemplazo o anulación de comprobantes.
 - Órdenes de trabajo, proveedores, presupuestos y gastos de mantención.
-- Adaptadores de solo lectura y propuestas para OpenClaw y HermesAgents.
 - Políticas de autorización más granulares por rol y propiedad.
 
 Los agentes futuros podrán analizar los registros y crear propuestas, pero no deberán confirmar pagos, modificar contratos vigentes ni ejecutar acciones financieras sin aprobación humana.

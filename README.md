@@ -21,7 +21,7 @@ Funcionalidades disponibles:
 - Recorrido 3D de la propiedad con plano editable, fotos por recinto y mejoras con presupuesto.
 - Calendario trimestral de alertas y sugerencias de revisión.
 
-La integración con OpenClaw, HermesAgents y otros agentes todavía está planificada; los datos operativos ya se almacenan estructurados para permitir su análisis posterior.
+La aplicación se puede administrar también desde la terminal y desde agentes compatibles con MCP, como Claude o Hermes: ver [apps/mcp](apps/mcp/README.md).
 
 Consulta [el estado detallado de implementación](docs/IMPLEMENTATION_STATUS.md), [el diseño documental](docs/DOCUMENT_STORAGE.md), [el flujo de arriendos y pagos](docs/RENTALS_AND_PAYMENTS.md) y [la contratación asistida](docs/LEASE_CONTRACT_WORKFLOW.md).
 

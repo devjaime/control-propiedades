@@ -113,6 +113,9 @@ type tenantPortalPaymentDocument struct {
 
 type tenantPortalAccess struct {
 	LinkID, OrganizationID, PropertyID, CredentialKind string
+	// LeaseID limits what the portal shows to one tenancy. Links created before
+	// the property had a lease keep it nil and stay property-wide.
+	LeaseID *string
 }
 
 func (app *application) getTenantPortalLink(w http.ResponseWriter, r *http.Request) {
@@ -259,13 +262,13 @@ func (app *application) viewTenantPortal(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusNotFound, "tenant_portal_not_found", "El seguimiento ya no está disponible.")
 		return
 	}
-	incidents, err := app.loadTenantPortalIncidents(r, organizationID, propertyID)
+	incidents, err := app.loadTenantPortalIncidents(r, organizationID, propertyID, access.LeaseID)
 	if err != nil {
 		app.logger.Error("read tenant portal", "error", err)
 		writeError(w, http.StatusInternalServerError, "tenant_portal_read_failed", "No fue posible cargar el seguimiento.")
 		return
 	}
-	paymentDocuments, err := app.loadTenantPortalPaymentDocuments(r, organizationID, propertyID)
+	paymentDocuments, err := app.loadTenantPortalPaymentDocuments(r, organizationID, propertyID, access.LeaseID)
 	if err != nil {
 		app.logger.Error("read tenant portal payment documents", "error", err)
 		writeError(w, http.StatusInternalServerError, "tenant_portal_read_failed", "No fue posible cargar los comprobantes de pago.")
@@ -276,6 +279,7 @@ func (app *application) viewTenantPortal(w http.ResponseWriter, r *http.Request)
 		WITH rent AS (
 			SELECT period, original_amount_minor, balance_minor, currency_code, status
 			FROM charges WHERE organization_id = $1 AND property_id = $2 AND charge_type = 'rent'
+			  AND ($3::uuid IS NULL OR lease_id = $3::uuid)
 		), latest_paid AS (
 			SELECT COALESCE(MAX(period) FILTER (WHERE status = 'paid'), '') AS period FROM rent
 		), current_charge AS (
@@ -287,7 +291,7 @@ func (app *application) viewTenantPortal(w http.ResponseWriter, r *http.Request)
 		       COALESCE(current_charge.balance_minor,0), COALESCE(current_charge.currency_code,'CLP'),
 		       COALESCE(current_charge.status,'paid')
 		FROM latest_paid LEFT JOIN current_charge ON true
-	`, organizationID, propertyID).Scan(&rentSummary.LastPaidPeriod, &rentSummary.CurrentPeriod,
+	`, organizationID, propertyID, access.LeaseID).Scan(&rentSummary.LastPaidPeriod, &rentSummary.CurrentPeriod,
 		&rentSummary.AmountMinor, &rentSummary.ReceivedMinor, &rentSummary.BalanceMinor,
 		&rentSummary.CurrencyCode, &rentSummary.Status); err != nil {
 		app.logger.Error("read tenant portal rent summary", "error", err)
@@ -307,15 +311,16 @@ func (app *application) authenticateTenantPortal(w http.ResponseWriter, r *http.
 	publicToken := chi.URLParam(r, "token")
 	var linkID, organizationID, propertyID, accessKeyHash string
 	var tenantAccessCodeHash, ownerAccessCodeHash *string
+	var leaseID *string
 	var lockedUntil *time.Time
 	err := app.db.QueryRow(r.Context(), `
 		SELECT link.id, link.organization_id, link.property_id, link.access_key_hash,
-		       link.tenant_access_code_hash, organization.portal_owner_access_code_hash, link.locked_until
+		       link.tenant_access_code_hash, organization.portal_owner_access_code_hash, link.locked_until, link.lease_id
 		FROM tenant_portal_links link
 		JOIN organizations organization ON organization.id = link.organization_id
 		WHERE link.public_token = $1 AND link.status = 'active'
 		  AND (link.expires_at IS NULL OR link.expires_at > now())
-	`, publicToken).Scan(&linkID, &organizationID, &propertyID, &accessKeyHash, &tenantAccessCodeHash, &ownerAccessCodeHash, &lockedUntil)
+	`, publicToken).Scan(&linkID, &organizationID, &propertyID, &accessKeyHash, &tenantAccessCodeHash, &ownerAccessCodeHash, &lockedUntil, &leaseID)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "invalid_tenant_portal_access", "El enlace o la clave no son válidos.")
 		return tenantPortalAccess{}, false
@@ -362,10 +367,10 @@ func (app *application) authenticateTenantPortal(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusInternalServerError, "tenant_portal_access_log_failed", "No fue posible registrar el acceso al seguimiento.")
 		return tenantPortalAccess{}, false
 	}
-	return tenantPortalAccess{LinkID: linkID, OrganizationID: organizationID, PropertyID: propertyID, CredentialKind: credentialKind}, true
+	return tenantPortalAccess{LinkID: linkID, OrganizationID: organizationID, PropertyID: propertyID, CredentialKind: credentialKind, LeaseID: leaseID}, true
 }
 
-func (app *application) loadTenantPortalPaymentDocuments(r *http.Request, organizationID, propertyID string) ([]tenantPortalPaymentDocument, error) {
+func (app *application) loadTenantPortalPaymentDocuments(r *http.Request, organizationID, propertyID string, leaseID *string) ([]tenantPortalPaymentDocument, error) {
 	rows, err := app.db.Query(r.Context(), `
 		SELECT document_id, kind, display_name, original_name, period, document_date,
 		       amount_minor, currency_code, mime_type, folio, public_token
@@ -381,6 +386,7 @@ func (app *application) loadTenantPortalPaymentDocuments(r *http.Request, organi
 			JOIN charges charge ON charge.id = allocation.charge_id AND charge.charge_type = 'rent'
 			WHERE d.organization_id = $1 AND d.property_id = $2 AND d.document_type = 'bank_receipt'
 			  AND d.status = 'verified' AND payment.status = 'reconciled'
+			  AND ($3::uuid IS NULL OR payment.lease_id = $3::uuid)
 			UNION ALL
 			SELECT d.id, 'rent_receipt'::text, d.display_name, d.original_name,
 			       COALESCE(d.period, charge.period), to_char(receipt.issued_at, 'YYYY-MM-DD'),
@@ -391,6 +397,7 @@ func (app *application) loadTenantPortalPaymentDocuments(r *http.Request, organi
 			JOIN charges charge ON charge.id = receipt.charge_id AND charge.charge_type = 'rent'
 			WHERE d.organization_id = $1 AND d.property_id = $2 AND d.document_type = 'rent_receipt'
 			  AND d.status = 'verified'
+			  AND ($3::uuid IS NULL OR receipt.lease_id = $3::uuid)
 			UNION ALL
 			SELECT d.id, 'utility'::text, d.display_name, d.original_name,
 			       d.period, to_char(d.document_date, 'YYYY-MM-DD'), d.amount_minor,
@@ -400,9 +407,10 @@ func (app *application) loadTenantPortalPaymentDocuments(r *http.Request, organi
 			WHERE d.organization_id = $1 AND d.property_id = $2 AND d.document_type = 'utility'
 			  AND d.status = 'verified' AND d.period IS NOT NULL AND d.document_date IS NOT NULL
 			  AND d.amount_minor IS NOT NULL AND d.tags @> ARRAY['pago']::text[]
+			  AND ($3::uuid IS NULL OR d.period >= (SELECT to_char(starts_on, 'YYYY-MM') FROM leases WHERE id = $3::uuid))
 		) archive
 		ORDER BY period DESC, sort_order DESC, occurred_at DESC
-	`, organizationID, propertyID)
+	`, organizationID, propertyID, leaseID)
 	if err != nil {
 		return nil, err
 	}
@@ -448,12 +456,15 @@ func (app *application) downloadTenantPortalDocument(w http.ResponseWriter, r *h
 				JOIN payment_allocations allocation ON allocation.payment_id = payment.id AND allocation.status = 'confirmed'
 				JOIN charges charge ON charge.id = allocation.charge_id AND charge.charge_type = 'rent'
 				WHERE payment.supporting_document_id = d.id AND payment.status = 'reconciled'
+				  AND ($4::uuid IS NULL OR payment.lease_id = $4::uuid)
 			) OR EXISTS (
 				SELECT 1 FROM rent_receipts receipt
 				JOIN charges charge ON charge.id = receipt.charge_id AND charge.charge_type = 'rent'
 				WHERE receipt.document_id = d.id AND receipt.status = 'valid'
+				  AND ($4::uuid IS NULL OR receipt.lease_id = $4::uuid)
 			) OR (d.document_type = 'utility' AND d.period IS NOT NULL AND d.document_date IS NOT NULL
-			      AND d.amount_minor IS NOT NULL AND d.tags @> ARRAY['pago']::text[])
+			      AND d.amount_minor IS NOT NULL AND d.tags @> ARRAY['pago']::text[]
+			      AND ($4::uuid IS NULL OR d.period >= (SELECT to_char(starts_on, 'YYYY-MM') FROM leases WHERE id = $4::uuid)))
 			OR EXISTS (
 				SELECT 1
 				FROM incident_documents incident_document
@@ -462,10 +473,11 @@ func (app *application) downloadTenantPortalDocument(w http.ResponseWriter, r *h
 				  AND incident.organization_id = d.organization_id
 				  AND incident.property_id = d.property_id
 				  AND incident.status IN ('open', 'in_progress', 'resolved')
+				  AND ($4::uuid IS NULL OR incident.event_date >= (SELECT starts_on FROM leases WHERE id = $4::uuid))
 				  AND d.tags @> ARRAY['tenant-visible']::text[]
 			)
 		  )
-	`, chi.URLParam(r, "documentID"), access.OrganizationID, access.PropertyID).Scan(&storageKey, &originalName, &mimeType)
+	`, chi.URLParam(r, "documentID"), access.OrganizationID, access.PropertyID, access.LeaseID).Scan(&storageKey, &originalName, &mimeType)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "document_not_found", "El archivo no existe o ya no está disponible.")
 		return
@@ -489,14 +501,15 @@ func (app *application) downloadTenantPortalDocument(w http.ResponseWriter, r *h
 	}
 }
 
-func (app *application) loadTenantPortalIncidents(r *http.Request, organizationID, propertyID string) ([]tenantPortalIncident, error) {
+func (app *application) loadTenantPortalIncidents(r *http.Request, organizationID, propertyID string, leaseID *string) ([]tenantPortalIncident, error) {
 	rows, err := app.db.Query(r.Context(), `
 		SELECT id, reference, title, COALESCE(tenant_public_summary, ''), status, priority,
 		       habitability, to_char(event_date, 'YYYY-MM-DD')
 		FROM incidents
 		WHERE organization_id = $1 AND property_id = $2 AND status IN ('open', 'in_progress', 'resolved')
+		  AND ($3::uuid IS NULL OR event_date >= (SELECT starts_on FROM leases WHERE id = $3::uuid))
 		ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, event_date DESC
-	`, organizationID, propertyID)
+	`, organizationID, propertyID, leaseID)
 	if err != nil {
 		return nil, err
 	}

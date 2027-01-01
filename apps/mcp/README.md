@@ -1,56 +1,72 @@
-# MCP de Control Propiedades para Hermes Agent
+# CLI y MCP de Control Propiedades
 
-Servidor MCP local por `stdio`. Consume únicamente los endpoints de agente de la API y utiliza un token revocable con alcance limitado.
+Dos formas de administrar los arriendos fuera del portal, con el mismo catálogo de operaciones (`src/control-propiedades-core.mjs`):
 
-Incluye consultas de propiedades y accionables, actualizaciones controladas de incidentes y la carga de comprobantes de pago desde archivos locales hacia el almacenamiento privado en la nube. Las escrituras requieren `confirm=true`; un comprobante recién cargado queda pendiente de conciliación administrativa.
+- `control-propiedades`: comando de terminal.
+- `control-propiedades-mcp`: servidor MCP local por `stdio`, para Claude, Hermes u otro agente.
 
-## Preparación
+Ambos consumen sólo los endpoints de agente de la API con una credencial revocable y de alcance limitado. Toda escritura exige confirmación y queda en la auditoría.
 
-Desde el portal web abre **Agente MCP**. Allí puedes crear una credencial con vigencia de seis meses, copiar las variables de entorno, revisar su último uso y revocarla inmediatamente. La credencial completa sólo se muestra una vez.
+## Instalación
 
-El portal también publica un instalador autocontenido para equipos que no tengan el repositorio clonado:
+1. En el portal, abre **Agente MCP** y genera una credencial. Dura seis meses y se muestra una sola vez.
+2. Guárdala en `~/.config/control-propiedades/agent.env`:
 
-```bash
-curl -fsSL https://control-propiedades-web.vercel.app/downloads/install-control-propiedades-mcp.sh | sh
-```
+   ```dotenv
+   CONTROL_PROPIEDADES_API_URL=https://control-propiedades-api.vercel.app
+   CONTROL_PROPIEDADES_API_TOKEN=cp_CREDENCIAL_GENERADA_EN_EL_PORTAL
+   ```
 
-El instalador guarda el servidor en `~/.local/share/control-propiedades`, crea el comando `~/.local/bin/control-propiedades-mcp` y espera la credencial en `~/.config/control-propiedades/agent.env`.
+3. Instala y comprueba la conexión (requiere Node 20.9 o superior):
 
-```bash
-npm install
-npm run build:mcp
-chmod +x apps/mcp/bin/control-propiedades-mcp
-```
+   ```bash
+   curl -fsSL https://control-propiedades-web.vercel.app/downloads/install-control-propiedades-mcp.sh | sh
+   ~/.local/bin/control-propiedades estado
+   ```
 
-El archivo ignorado `.env.hermes.local` debe contener `CONTROL_PROPIEDADES_API_URL` y `CONTROL_PROPIEDADES_API_TOKEN`.
+Las credenciales creadas antes de la versión 0.3.0 no pueden administrar contratos: genera una nueva.
 
-Para la versión productiva:
-
-```dotenv
-CONTROL_PROPIEDADES_API_URL=https://control-propiedades-api.vercel.app
-CONTROL_PROPIEDADES_API_TOKEN=cp_CREDENCIAL_GENERADA_EN_EL_PORTAL
-```
-
-## Hermes
+## Cambio de arrendatario desde la terminal
 
 ```bash
-hermes mcp add control-propiedades --command /ruta/absoluta/apps/mcp/bin/control-propiedades-mcp
-hermes mcp test control-propiedades
-hermes mcp configure control-propiedades
+control-propiedades contratos          # deuda registrada y pagos por conciliar del contrato actual
+control-propiedades contrato cerrar --fecha 2027-01-31 --motivo "Término del contrato"
+control-propiedades contrato crear --datos nuevo-contrato.json
+control-propiedades documento subir --archivo contrato.pdf --nombre "Contrato firmado" --tipo contrato
+control-propiedades portal crear       # enlace y clave para el nuevo arrendatario
 ```
 
-Para cargar un comprobante, Hermes debe recibir una ruta local absoluta a un archivo PDF, JPG, PNG o WEBP, además del `property_id`, el `charge_id`, monto y fecha. Debe mostrar esos datos al usuario y obtener confirmación antes de invocar `subir_comprobante_pago`.
+`nuevo-contrato.json` evita dejar datos personales en el historial de la terminal. No lo guardes en este repositorio, que es público.
 
-La carga queda pendiente de conciliación. Con una segunda confirmación explícita, `confirmar_pago` concilia el pago y, cuando completa el saldo mensual, la API emite automáticamente el comprobante de arriendo verificable.
-
-`subir_evidencia_incidente` preserva fotografías o PDF locales en el almacenamiento privado y los vincula a un incidente existente mediante su `incident_id`. La herramienta no publica automáticamente el archivo en el portal del arrendatario.
-
-También puede agregarse manualmente en `~/.hermes/config.yaml`:
-
-```yaml
-mcp_servers:
-  control-propiedades:
-    command: "/ruta/absoluta/apps/mcp/bin/control-propiedades-mcp"
-    enabled: true
-    supports_parallel_tool_calls: false
+```json
+{
+  "tenant_name": "Nombre Apellido",
+  "tenant_identifier": "11.111.111-1",
+  "starts_on": "2027-02-01",
+  "ends_on": "2028-01-31",
+  "rent_amount_minor": 450000,
+  "payment_day": 5
+}
 ```
+
+Cada escritura muestra los datos y pregunta antes de guardar. `control-propiedades ayuda` lista los comandos, y `--ayuda` explica uno.
+
+Cerrar un contrato es definitivo: anula los arriendos automáticos sin pagos de los meses posteriores y revoca el portal del arrendatario. El mes de cierre sigue cobrándose completo; si corresponde prorratearlo, regístralo aparte.
+
+## MCP
+
+```bash
+claude mcp add control-propiedades -- ~/.local/bin/control-propiedades-mcp
+hermes mcp add control-propiedades --command ~/.local/bin/control-propiedades-mcp
+```
+
+Las herramientas de escritura requieren `confirm=true`, que el agente sólo debe enviar después de mostrar los datos exactos y recibir autorización. Un comprobante cargado con `subir_comprobante_pago` queda por conciliar; `confirmar_pago` lo concilia con una segunda confirmación y, si completa la renta, la API emite el comprobante verificable. La revisión jurídica y la formalización de un borrador de contrato se hacen sólo en el portal.
+
+## Desarrollo
+
+```bash
+npm run build:mcp                                     # verifica y copia los archivos al portal
+npm test --workspace=@control-propiedades/mcp
+```
+
+La API necesita la migración `00017_agent_lease_scopes.sql` antes de desplegarse.
