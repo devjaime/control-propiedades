@@ -873,6 +873,13 @@ func BuildRentReceiptPDF(snapshotJSON []byte, verificationURL string) ([]byte, e
 	return buildRentReceiptPDF(snapshot, verificationURL)
 }
 
+// rentPeriodStart is the day a monthly rent period begins in the given month. A lease from
+// the 2nd to the 1st of the same month a year later has twelve periods, not thirteen.
+func rentPeriodStart(monthStart time.Time, startDay int) time.Time {
+	lastDay := monthStart.AddDate(0, 1, -1).Day()
+	return monthStart.AddDate(0, 0, min(startDay, lastDay)-1)
+}
+
 func (app *application) ensureMonthlyRentCharge(r *http.Request, person principal, propertyID, period string) error {
 	periodDate, err := time.Parse("2006-01", period)
 	if err != nil {
@@ -892,7 +899,7 @@ func (app *application) ensureMonthlyRentCharge(r *http.Request, person principa
 		}
 		monthStart := time.Date(periodDate.Year(), periodDate.Month(), 1, 0, 0, 0, 0, time.UTC)
 		leaseStart := time.Date(startsOn.Year(), startsOn.Month(), 1, 0, 0, 0, 0, time.UTC)
-		if monthStart.Before(leaseStart) || (endsOn != nil && monthStart.After(time.Date(endsOn.Year(), endsOn.Month(), 1, 0, 0, 0, 0, time.UTC))) {
+		if monthStart.Before(leaseStart) || (endsOn != nil && rentPeriodStart(monthStart, startsOn.Day()).After(*endsOn)) {
 			return nil
 		}
 		dueDate := time.Date(periodDate.Year(), periodDate.Month(), int(contractualPaymentDay), 0, 0, 0, 0, time.UTC)

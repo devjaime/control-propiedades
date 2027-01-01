@@ -219,3 +219,29 @@ func TestNewLeaseClosesLeftoverPortal(t *testing.T) {
 		t.Fatal("a link from before the lease must be revoked")
 	}
 }
+
+func TestRentChargesMatchLeasePeriods(t *testing.T) {
+	for _, test := range []struct {
+		startsOn, endsOn string
+		want             int
+	}{
+		{"2026-12-02", "2027-12-01", 12},
+		{"2026-01-01", "2026-12-31", 12},
+		{"2026-01-31", "2026-02-28", 2},
+	} {
+		t.Run(test.startsOn, func(t *testing.T) {
+			f := newTenancyFixture(t)
+			f.call("POST", "/auth/register", map[string]any{"name": "Propietario Prueba", "email": "prueba@example.com", "password": "clave-de-prueba-123", "organization_name": "Org Prueba"}, 201)
+			propertyID := f.call("POST", "/properties", map[string]any{"name": "Casa Prueba", "property_type": "house", "usage": "rental", "address_line": "Calle 1", "commune": "Coquimbo", "region": "Coquimbo"}, 201)["property"].(map[string]any)["id"].(string)
+			f.call("POST", "/properties/"+propertyID+"/lease", map[string]any{"tenant_name": "Arrendatario", "starts_on": test.startsOn, "ends_on": test.endsOn, "rent_amount_minor": 400000, "payment_day": 5}, 201)
+			start, _ := time.Parse("2006-01-02", test.startsOn)
+			month := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, time.UTC)
+			for offset := 0; offset <= 12; offset += 3 {
+				f.call("GET", "/properties/"+propertyID+"/rental-ledger?period="+month.AddDate(0, offset, 0).Format("2006-01"), nil, 200)
+			}
+			if got := f.count(`SELECT count(*) FROM charges WHERE charge_type='rent'`); got != test.want {
+				t.Fatalf("rent charges = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
