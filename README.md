@@ -18,6 +18,7 @@ Funcionalidades disponibles:
 - Arriendo mensual dividido entre una y doce cuotas con días configurables.
 - Conciliación humana de depósitos y comprobante PDF con QR público verificable.
 - Alertas de pagos, vencimiento contractual, restitución, reajuste IPC y mantenciones.
+- Recorrido 3D de la propiedad con plano editable, fotos por recinto y mejoras con presupuesto.
 - Calendario trimestral de alertas y sugerencias de revisión.
 
 La integración con OpenClaw, HermesAgents y otros agentes todavía está planificada; los datos operativos ya se almacenan estructurados para permitir su análisis posterior.
