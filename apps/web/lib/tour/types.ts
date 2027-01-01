@@ -1,5 +1,5 @@
 export type RoomKind = "living" | "kitchen" | "bedroom" | "bathroom" | "hall" | "stairs" | "storage" | "outdoor" | "other";
-export type RoomFinish = "ceramic" | "wood" | "carpet" | "concrete" | "grass";
+export type RoomFinish = "ceramic" | "wood" | "carpet" | "concrete" | "grass" | "soil";
 export type OpeningKind = "door" | "window" | "glass_door" | "passage" | "open";
 /** "x": el muro corre a lo ancho (z constante). "z": el muro corre a lo largo (x constante). */
 export type Axis = "x" | "z";
@@ -11,9 +11,13 @@ export type TourRoom = {
 };
 export type TourOpening = { id: string; kind: OpeningKind; axis: Axis; at: number; center: number; width: number };
 export type TourFloor = { name: string; height: number; rooms: TourRoom[]; openings: TourOpening[] };
+export type Point = { x: number; z: number };
+/** Deslindes del terreno en orden. El portón abre el tramo más cercano a su centro. */
+export type TourLot = { points: Point[]; gate: (Point & { width: number }) | null };
 export type TourLayout = {
   approximate: boolean;
   exterior_color: string;
+  lot: TourLot | null;
   floors: TourFloor[];
   photos: Array<{ document_id: string; room_id: string }>;
 };
@@ -40,7 +44,7 @@ export const roomKindLabels: Record<RoomKind, string> = {
   stairs: "Escalera", storage: "Bodega / clóset", outdoor: "Exterior", other: "Otro",
 };
 export const finishLabels: Record<RoomFinish, string> = {
-  ceramic: "Cerámica", wood: "Madera / flotante", carpet: "Alfombra", concrete: "Hormigón", grass: "Pasto",
+  ceramic: "Cerámica", wood: "Madera / flotante", carpet: "Alfombra", concrete: "Hormigón", grass: "Pasto", soil: "Tierra / gravilla",
 };
 export const openingLabels: Record<OpeningKind, string> = { door: "Puerta", window: "Ventana", glass_door: "Ventanal", passage: "Vano con dintel", open: "Sin muro" };
 export const categoryLabels: Record<ImprovementCategory, string> = {

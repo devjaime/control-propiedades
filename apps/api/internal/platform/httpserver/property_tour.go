@@ -51,16 +51,34 @@ type tourPhoto struct {
 	RoomID     string `json:"room_id"`
 }
 
+type tourPoint struct {
+	X float64 `json:"x"`
+	Z float64 `json:"z"`
+}
+
+type tourGate struct {
+	X     float64 `json:"x"`
+	Z     float64 `json:"z"`
+	Width float64 `json:"width"`
+}
+
+// Deslindes del terreno, en orden, para lotes que no son rectangulares.
+type tourLot struct {
+	Points []tourPoint `json:"points"`
+	Gate   *tourGate   `json:"gate"`
+}
+
 type tourLayout struct {
 	Approximate   bool        `json:"approximate"`
 	ExteriorColor string      `json:"exterior_color"`
+	Lot           *tourLot    `json:"lot"`
 	Floors        []tourFloor `json:"floors"`
 	Photos        []tourPhoto `json:"photos"`
 }
 
 var (
 	tourRoomKinds      = []string{"living", "kitchen", "bedroom", "bathroom", "hall", "stairs", "storage", "outdoor", "other"}
-	tourFinishes       = []string{"ceramic", "wood", "carpet", "concrete", "grass"}
+	tourFinishes       = []string{"ceramic", "wood", "carpet", "concrete", "grass", "soil"}
 	tourOpeningKinds   = []string{"door", "window", "glass_door", "passage", "open"}
 	tourColorPattern   = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 	improvementKinds   = []string{"paint", "flooring", "kitchen", "bathroom", "electrical", "plumbing", "openings", "outdoor", "furniture", "security", "repair", "other"}
@@ -78,6 +96,18 @@ func validateTourLayout(layout *tourLayout) error {
 	}
 	if !tourColorPattern.MatchString(layout.ExteriorColor) {
 		return errors.New("Revisa el color exterior.")
+	}
+	if lot := layout.Lot; lot != nil {
+		valid := len(lot.Points) >= 3 && len(lot.Points) <= 30
+		for _, point := range lot.Points {
+			valid = valid && within(point.X, -150, 150) && within(point.Z, -150, 150)
+		}
+		if gate := lot.Gate; gate != nil {
+			valid = valid && within(gate.X, -150, 150) && within(gate.Z, -150, 150) && within(gate.Width, 0.5, 20)
+		}
+		if !valid {
+			return errors.New("El terreno debe tener entre 3 y 30 esquinas dentro de 150 metros.")
+		}
 	}
 	rooms := map[string]bool{}
 	for floorIndex := range layout.Floors {

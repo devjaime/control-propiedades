@@ -66,6 +66,7 @@ Actualizado el 16 de julio de 2026.
 
 - Maqueta 3D y recorrido en primera persona generados desde un plano editable en metros.
 - Plano de partida DOCA 63 según las láminas de arquitectura L1 y L2, o un recinto vacío para otras propiedades.
+- Terreno con deslindes irregulares y cálculo de su superficie.
 - Fotografías del expediente ubicadas por recinto.
 - Mejoras marcadas sobre la casa con categoría, estado, prioridad, presupuesto y costo real; las descartadas no suman.
 - Control de versión y auditoría en cada cambio.

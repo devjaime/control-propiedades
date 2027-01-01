@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { collides, floorElevation, roomAt, SLAB, wallSegments, type WallSegment } from "./layout";
-import { statusColors, type Improvement, type RoomFinish, type Spot, type TourLayout, type TourRoom } from "./types";
+import { collides, PLAYER_RADIUS, floorElevation, roomAt, SLAB, wallSegments, type WallSegment } from "./layout";
+import { clipToLot, lotFences, touchesFence, type LotSide } from "./lot";
+import { statusColors, type Improvement, type Point, type RoomFinish, type Spot, type TourLayout, type TourRoom } from "./types";
 
 export type TourMode = "model" | "walk";
 export type MoveKey = "forward" | "back" | "left" | "right";
@@ -18,7 +19,7 @@ const DOOR_TOP = 2.05;
 const SILL = 0.95;
 const FENCE = 1.8;
 const finishColors: Record<RoomFinish, string> = {
-  ceramic: "#cfc8ba", wood: "#9a8068", carpet: "#a99f92", concrete: "#b5b6b1", grass: "#8fae78",
+  ceramic: "#cfc8ba", wood: "#9a8068", carpet: "#a99f92", concrete: "#b5b6b1", grass: "#8fae78", soil: "#b9a07d",
 };
 const moveKeys: Record<string, MoveKey> = {
   KeyW: "forward", ArrowUp: "forward", KeyS: "back", ArrowDown: "back",
@@ -35,6 +36,7 @@ export class TourScene {
   private pins = new THREE.Group();
   private floors: Array<{ group: THREE.Group; ceiling: THREE.Group }> = [];
   private segments: WallSegment[][] = [];
+  private fences: LotSide[] = [];
   private layout: TourLayout | null = null;
   private improvements: Improvement[] = [];
   private selected = "";
@@ -175,8 +177,10 @@ export class TourScene {
   private frameModel() {
     if (!this.layout) return;
     const rooms = this.layout.floors.flatMap((floor) => floor.rooms);
-    const left = Math.min(...rooms.map((room) => room.x)), right = Math.max(...rooms.map((room) => room.x + room.width));
-    const back = Math.min(...rooms.map((room) => room.z)), front = Math.max(...rooms.map((room) => room.z + room.depth));
+    const corners = this.layout.lot?.points ?? [];
+    const xs = [...corners.map((point) => point.x), ...rooms.flatMap((room) => (corners.length && room.kind === "outdoor" ? [] : [room.x, room.x + room.width]))];
+    const zs = [...corners.map((point) => point.z), ...rooms.flatMap((room) => (corners.length && room.kind === "outdoor" ? [] : [room.z, room.z + room.depth]))];
+    const left = Math.min(...xs), right = Math.max(...xs), back = Math.min(...zs), front = Math.max(...zs);
     const size = Math.max(right - left, front - back, 4), portrait = Math.max(1, 1.15 / this.camera.aspect);
     this.orbit.target.set((left + right) / 2, 0.8, (back + front) / 2);
     this.camera.position.copy(this.orbit.target).add(new THREE.Vector3(0.5, 0.85, 0.65).multiplyScalar(size * 1.3 * portrait));
@@ -248,7 +252,7 @@ export class TourScene {
         floor_index: index, room_id: roomAt(this.layout.floors[index], point.x, point.z)?.id ?? "",
         x: round(point.x), y: round(point.y - floorElevation(this.layout, index)), z: round(point.z),
       });
-    } else if (this.mode === "walk" && hit.object.userData.ground && !collides(this.segments[this.floor], hit.point.x, hit.point.z)) {
+    } else if (this.mode === "walk" && hit.object.userData.ground && !this.blocked(hit.point.x, hit.point.z)) {
       this.target = new THREE.Vector3(hit.point.x, this.eyeLevel(), hit.point.z);
     }
   }
@@ -262,6 +266,10 @@ export class TourScene {
     this.renderer.render(this.scene, this.camera);
   }
 
+  private blocked(x: number, z: number) {
+    return collides(this.segments[this.floor] ?? [], x, z) || (this.floor === 0 && touchesFence(this.fences, x, z, PLAYER_RADIUS));
+  }
+
   private walk(delta: number) {
     const position = this.camera.position;
     if (this.held.size) {
@@ -272,11 +280,10 @@ export class TourScene {
         const step = (2.2 * delta) / length;
         const dx = (-Math.sin(this.yaw) * ahead + Math.cos(this.yaw) * aside) * step;
         const dz = (-Math.cos(this.yaw) * ahead - Math.sin(this.yaw) * aside) * step;
-        const walls = this.segments[this.floor] ?? [];
         // Si ya está dentro de un muro (por un cambio de medidas) se le permite salir.
-        const stuck = collides(walls, position.x, position.z);
-        if (stuck || !collides(walls, position.x + dx, position.z)) position.x += dx;
-        if (stuck || !collides(walls, position.x, position.z + dz)) position.z += dz;
+        const stuck = this.blocked(position.x, position.z);
+        if (stuck || !this.blocked(position.x + dx, position.z)) position.x += dx;
+        if (stuck || !this.blocked(position.x, position.z + dz)) position.z += dz;
         this.dirty = true;
       }
     } else if (this.target) {
@@ -366,7 +373,9 @@ export class TourScene {
   private buildHouse(layout: TourLayout) {
     this.clear(this.house);
     this.floors = [];
-    this.segments = layout.floors.map(wallSegments);
+    this.fences = layout.lot ? lotFences(layout.lot) : [];
+    // Con deslindes propios, el cierre sigue el terreno y no el borde de cada zona exterior.
+    this.segments = layout.floors.map((floor) => wallSegments(floor).filter((segment) => !layout.lot || segment.kind !== "fence"));
     layout.floors.forEach((floor, index) => {
       const group = new THREE.Group(), ceiling = new THREE.Group();
       group.position.y = ceiling.position.y = floorElevation(layout, index);
@@ -380,6 +389,7 @@ export class TourScene {
       for (const room of floor.rooms) {
         const outdoor = room.kind === "outdoor";
         const middle: [number, number] = [room.x + room.width / 2, room.z + room.depth / 2];
+        if (outdoor && layout.lot) { this.buildGround(group, clipToLot(room, layout.lot.points), finishColors[room.finish], -0.02); continue; }
         const thickness = outdoor ? 0.1 : SLAB;
         // El exterior queda 2 cm más abajo para no pelear con el piso interior.
         box(group, [room.width, thickness, room.depth], [middle[0], -thickness / 2 - (outdoor ? 0.02 : 0), middle[1]], finishColors[room.finish], { ground: true });
@@ -389,9 +399,28 @@ export class TourScene {
         }
       }
       for (const segment of this.segments[index]) this.buildWall(group, segment, floor.height);
+      if (index === 0 && layout.lot) {
+        this.buildGround(group, layout.lot.points, "#b9ab90", -0.04);
+        for (const side of this.fences) {
+          const length = Math.hypot(side.to.x - side.from.x, side.to.z - side.from.z);
+          const fence = box(group, [length + 0.05, FENCE, 0.05], [(side.from.x + side.to.x) / 2, FENCE / 2 - 0.04, (side.from.z + side.to.z) / 2], "#a89579");
+          fence.rotation.y = -Math.atan2(side.to.z - side.from.z, side.to.x - side.from.x);
+        }
+      }
       this.house.add(group, ceiling);
       this.floors.push({ group, ceiling });
     });
+  }
+
+  private buildGround(group: THREE.Group, points: Point[], color: string, height: number) {
+    if (points.length < 3) return;
+    // La forma se dibuja en (x, -z) para que al acostarla quede mirando hacia arriba.
+    const shape = new THREE.Shape(points.map((point) => new THREE.Vector2(point.x, -point.z)));
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = height;
+    mesh.userData.ground = true;
+    group.add(mesh);
   }
 
   private buildWall(group: THREE.Group, segment: WallSegment, height: number) {

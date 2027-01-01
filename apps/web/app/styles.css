@@ -898,6 +898,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 .tour-plan { width: 100%; max-height: 24rem; }
 .tour-plan g { cursor: pointer; }
 .tour-plan rect { fill: #f3efe4; }
+.tour-plan .plan-lot { fill: #e6dcc6; stroke: #a89579; stroke-width: .08; }
+.tour-plan polygon.is-outdoor { fill: #dfe9d6; }
+.tour-plan polygon.is-selected { fill: #b9ddc7; }
+.tour-lot summary { color: var(--accent); cursor: pointer; font-size: .9rem; font-weight: 700; }
+.tour-lot ol { display: grid; gap: 1rem; margin: .9rem 0; padding-left: 1.3rem; }
+.tour-lot li { line-height: 1.5; }
+.tour-lot li > span { display: inline-block; margin: .35rem .9rem 0 0; color: var(--muted); font-size: .85rem; }
+.tour-lot li label { display: inline-grid; width: 45%; margin-right: 3%; }
 .tour-plan rect.is-outdoor { fill: #dfe9d6; }
 .tour-plan rect.is-selected { fill: #b9ddc7; }
 .tour-plan g:focus-visible { outline: none; }

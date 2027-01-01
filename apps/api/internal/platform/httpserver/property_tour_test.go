@@ -15,6 +15,7 @@ func TestValidateTourLayout(t *testing.T) {
 	document := strings.Repeat("a", 36)
 	layout := sampleLayout()
 	layout.Photos = []tourPhoto{{document, "estar"}, {document, "estar"}, {strings.Repeat("b", 36), "eliminado"}}
+	layout.Lot = &tourLot{Points: []tourPoint{{0, 0}, {5, 0}, {5, 8}}, Gate: &tourGate{X: 5, Z: 4, Width: 3}}
 	if err := validateTourLayout(&layout); err != nil {
 		t.Fatalf("expected a valid layout: %v", err)
 	}
@@ -27,6 +28,7 @@ func TestValidateTourLayout(t *testing.T) {
 		"zero width":     func(l *tourLayout) { l.Floors[0].Rooms[0].Width = 0 },
 		"bad color":      func(l *tourLayout) { l.Floors[0].Rooms[0].WallColor = "red" },
 		"repeated rooms": func(l *tourLayout) { l.Floors[0].Rooms = append(l.Floors[0].Rooms, l.Floors[0].Rooms[0]) },
+		"open lot":       func(l *tourLayout) { l.Lot = &tourLot{Points: []tourPoint{{0, 0}, {1, 1}}} },
 		"bad opening": func(l *tourLayout) {
 			l.Floors[0].Openings = []tourOpening{{ID: "a", Kind: "door", Axis: "y", Width: 1}}
 		},

@@ -112,7 +112,7 @@ export function newRoom(id: string, name: string, kind: RoomKind, x: number, z: 
 /** Un recinto vacío, para armar cualquier propiedad desde cero. */
 export function emptyLayout(): TourLayout {
   return {
-    approximate: true, exterior_color: "#e4dccb", photos: [],
+    approximate: true, exterior_color: "#e4dccb", lot: null, photos: [],
     floors: [{ name: "Primer piso", height: 2.4, rooms: [newRoom("estar", "Estar", "living", 0, 0, 4, 4)], openings: [] }],
   };
 }
@@ -130,6 +130,8 @@ export function doca63Layout(): TourLayout {
   const white = "#f4f2ec";
   return {
     approximate: false, exterior_color: "#74786d", photos: [],
+    // Lote tipo de la lámina: 8,55 x 15,90 m.
+    lot: { points: [{ x: -2.6, z: -5.5 }, { x: 5.95, z: -5.5 }, { x: 5.95, z: 10.4 }, { x: -2.6, z: 10.4 }], gate: { x: -0.9, z: 10.4, width: 3 } },
     floors: [
       {
         name: "Primer piso", height: 2.31,
@@ -163,7 +165,6 @@ export function doca63Layout(): TourLayout {
           opening("ventana-bano-1", "window", "z", 0, 0.8, 0.5),
           opening("puerta-bano-visitas", "door", "z", 3.1, 3.2, 0.65),
           opening("ventana-bano-visitas", "window", "z", 5.18, 3.19, 0.5),
-          opening("porton-vehicular", "door", "x", 10.4, -0.9, 3),
         ],
       },
       {

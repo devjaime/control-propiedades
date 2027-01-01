@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { moveWall, replaceFloor, roomOpenings, sideLabels, sideLine, type Side } from "@/lib/tour/edit";
 import { indoorArea, newRoom, wallSegments } from "@/lib/tour/layout";
-import { finishLabels, openingLabels, roomKindLabels, type TourFloor, type TourLayout, type TourOpening, type TourRoom } from "@/lib/tour/types";
+import { clipToLot, lotSides, polygonArea, rectangularLot, sideLength } from "@/lib/tour/lot";
+import { finishLabels, openingLabels, roomKindLabels, type TourFloor, type TourLayout, type TourLot, type TourOpening, type TourRoom } from "@/lib/tour/types";
 
 const meters = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 2 });
 
@@ -18,15 +19,19 @@ function MeterField({ label, value, min, onCommit }: { label: string; value: num
     }} /></label>;
 }
 
-function Plan({ floor, selected, onSelect }: { floor: TourFloor; selected: string; onSelect: (id: string) => void }) {
-  const left = Math.min(...floor.rooms.map((room) => room.x)), top = Math.min(...floor.rooms.map((room) => room.z));
-  const right = Math.max(...floor.rooms.map((room) => room.x + room.width)), bottom = Math.max(...floor.rooms.map((room) => room.z + room.depth));
+function Plan({ floor, lot, selected, onSelect }: { floor: TourFloor; lot: TourLot | null; selected: string; onSelect: (id: string) => void }) {
+  const framed = lot ? floor.rooms.filter((room) => room.kind !== "outdoor") : floor.rooms, corners = lot?.points ?? [];
+  const xs = [...corners.map((point) => point.x), ...framed.flatMap((room) => [room.x, room.x + room.width])];
+  const zs = [...corners.map((point) => point.z), ...framed.flatMap((room) => [room.z, room.z + room.depth])];
+  const left = Math.min(...xs), top = Math.min(...zs), right = Math.max(...xs), bottom = Math.max(...zs);
+  const path = (points: TourLot["points"]) => points.map((point) => `${point.x},${point.z}`).join(" ");
   return <svg className="tour-plan" viewBox={`${left - 0.2} ${top - 0.2} ${right - left + 0.4} ${bottom - top + 0.4}`} role="group" aria-label={`Plano de ${floor.name}`}>
+    {lot ? <polygon className="plan-lot" points={path(lot.points)} /> : null}
     {floor.rooms.map((room) => <g key={room.id} role="button" tabIndex={0} aria-label={room.name} aria-pressed={room.id === selected} onClick={() => onSelect(room.id)}
       onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(room.id); } }}>
-      <rect x={room.x} y={room.z} width={room.width} height={room.depth} className={`${room.kind === "outdoor" ? "is-outdoor" : ""} ${room.id === selected ? "is-selected" : ""}`} />
+      {lot && room.kind === "outdoor" ? <polygon points={path(clipToLot(room, lot.points))} className={`is-outdoor ${room.id === selected ? "is-selected" : ""}`} /> : <rect x={room.x} y={room.z} width={room.width} height={room.depth} className={`${room.kind === "outdoor" ? "is-outdoor" : ""} ${room.id === selected ? "is-selected" : ""}`} />}
       <text x={room.x + room.width / 2} y={room.z + room.depth / 2} fontSize={Math.min(0.32, (room.width / Math.max(room.name.length, 1)) * 1.7)}>{room.name}</text></g>)}
-    {wallSegments(floor).map((item) => {
+    {wallSegments(floor).filter((item) => !lot || item.kind !== "fence").map((item) => {
       const ends = item.axis === "x" ? { x1: item.from, x2: item.to, y1: item.at, y2: item.at } : { y1: item.from, y2: item.to, x1: item.at, x2: item.at };
       return <line key={`${item.axis}${item.at}-${item.from}`} className={`plan-${item.kind}`} {...ends} />;
     })}
@@ -52,6 +57,14 @@ export function PlanEditor({ layout, floorIndex, roomID, dirty, saving, onRoom, 
     if (!next) { setNotice("Ese cambio deja sin espacio a un recinto vecino. Achica primero el otro."); return false; }
     return setFloor(next);
   }
+  const setLot = (lot: TourLot | null) => { onChange({ ...layout, lot }); return true; };
+  const patchCorner = (index: number, changes: Partial<TourLot["points"][number]>) => layout.lot !== null
+    && setLot({ ...layout.lot, points: layout.lot.points.map((point, position) => (position === index ? { ...point, ...changes } : point)) });
+  function splitSide(index: number) {
+    if (!layout.lot || layout.lot.points.length >= 30) return;
+    const { from, to } = lotSides(layout.lot)[index], middle = (a: number, b: number) => Math.round((a + b) * 50) / 100;
+    setLot({ ...layout.lot, points: layout.lot.points.toSpliced(index + 1, 0, { x: middle(from.x, to.x), z: middle(from.z, to.z) }) });
+  }
   function addOpening() {
     const line = sideLine(room, side);
     const width = Math.min(kind === "door" ? 0.8 : 1.2, line.to - line.from - 0.1);
@@ -71,7 +84,7 @@ export function PlanEditor({ layout, floorIndex, roomID, dirty, saving, onRoom, 
 
   return <div className="tour-plan-editor">
     <p className="tour-hint">{meters.format(indoorArea(layout))} m² interiores. Elige un recinto y corrige sus medidas; los muros compartidos se mueven juntos.</p>
-    <Plan floor={floor} selected={room.id} onSelect={onRoom} />
+    <Plan floor={floor} lot={floorIndex === 0 ? layout.lot : null} selected={room.id} onSelect={onRoom} />
     {notice ? <p className="form-error" role="alert">{notice}</p> : null}
     <div className="tour-fields" key={room.id}>
       <label className="full-field">Nombre<input key={room.name} defaultValue={room.name} maxLength={80} onBlur={(event) => { const name = event.currentTarget.value.trim(); if (name && name !== room.name) patchRoom({ name }); else event.currentTarget.value = room.name; }} /></label>
@@ -96,6 +109,15 @@ export function PlanEditor({ layout, floorIndex, roomID, dirty, saving, onRoom, 
       <select aria-label="Muro" value={side} onChange={(event) => setSide(event.target.value as Side)}>{Object.entries(sideLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><button className="secondary-button" type="button" onClick={addOpening}>Agregar</button></div>
     <div className="tour-plan-actions"><button className="text-button" type="button" onClick={addRoom}>Agregar recinto</button>{layout.floors.length < 5 ? <button className="text-button" type="button" onClick={addFloor}>Agregar piso</button> : null}
       {floor.rooms.length > 1 ? <button className="text-button" type="button" onClick={() => setFloor({ ...floor, rooms: floor.rooms.filter((item) => item.id !== room.id) })}>Quitar {room.name}</button> : null}</div>
+    <details className="tour-lot"><summary>Terreno{layout.lot ? ` · ${meters.format(polygonArea(layout.lot.points))} m²` : ""}</summary>
+      {layout.lot ? <><p className="tour-hint">Esquinas del terreno en orden, medidas desde la esquina trasera izquierda de la casa. «Largo» es la distancia hasta la esquina siguiente.</p>
+        <ol>{lotSides(layout.lot).map((side, index) => <li key={index}>
+          <MeterField label="A lo ancho (m)" value={side.from.x} min={-150} onCommit={(x) => x <= 150 && patchCorner(index, { x })} />
+          <MeterField label="A lo largo (m)" value={side.from.z} min={-150} onCommit={(z) => z <= 150 && patchCorner(index, { z })} />
+          <span>Largo {meters.format(sideLength(side))} m</span>
+          <span><button className="text-button" type="button" onClick={() => splitSide(index)}>Dividir tramo</button>{layout.lot!.points.length > 3 ? <button className="text-button" type="button" onClick={() => setLot({ ...layout.lot!, points: layout.lot!.points.filter((_, position) => position !== index) })}>Quitar esquina</button> : null}</span>
+        </li>)}</ol><button className="text-button" type="button" onClick={() => setLot(null)}>Quitar deslindes</button></>
+        : <button className="secondary-button" type="button" onClick={() => setLot(rectangularLot(layout))}>Definir deslindes</button>}</details>
     <label>Color exterior de la casa<input type="color" value={layout.exterior_color} onChange={(event) => onChange({ ...layout, exterior_color: event.target.value })} /></label>
     <label className="inline-check"><input type="checkbox" checked={!layout.approximate} onChange={(event) => onChange({ ...layout, approximate: !event.target.checked })} />Las medidas están confirmadas</label>
     <div className="tour-form-actions tour-save-bar"><button className="primary-button" type="button" disabled={!dirty || saving} onClick={onSave}>{saving ? "Guardando…" : "Guardar plano"}</button>{dirty ? <button className="secondary-button" type="button" onClick={onDiscard}>Descartar cambios</button> : null}</div>
