@@ -69,11 +69,13 @@ type tourLot struct {
 }
 
 type tourLayout struct {
-	Approximate   bool        `json:"approximate"`
-	ExteriorColor string      `json:"exterior_color"`
-	Lot           *tourLot    `json:"lot"`
-	Floors        []tourFloor `json:"floors"`
-	Photos        []tourPhoto `json:"photos"`
+	Approximate   bool   `json:"approximate"`
+	ExteriorColor string `json:"exterior_color"`
+	// Vacío cuando la fachada trasera lleva el mismo color que el resto.
+	RearColor string      `json:"rear_color,omitempty"`
+	Lot       *tourLot    `json:"lot"`
+	Floors    []tourFloor `json:"floors"`
+	Photos    []tourPhoto `json:"photos"`
 }
 
 var (
@@ -94,7 +96,7 @@ func validateTourLayout(layout *tourLayout) error {
 	if len(layout.Floors) < 1 || len(layout.Floors) > 5 {
 		return errors.New("El plano debe tener entre uno y cinco pisos.")
 	}
-	if !tourColorPattern.MatchString(layout.ExteriorColor) {
+	if !tourColorPattern.MatchString(layout.ExteriorColor) || (layout.RearColor != "" && !tourColorPattern.MatchString(layout.RearColor)) {
 		return errors.New("Revisa el color exterior.")
 	}
 	if lot := layout.Lot; lot != nil {
