@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
 
-export const version = "0.3.0";
+export const version = "0.4.0";
 
 let connection;
 function getConnection() {
@@ -96,6 +96,7 @@ const date = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "
 const period = { type: "string", pattern: "^\\d{4}-(0[1-9]|1[0-2])$", description: "Período AAAA-MM" };
 const money = { type: "integer", minimum: 1, description: "Monto en pesos chilenos, sin decimales" };
 const paymentDay = { type: "integer", minimum: 1, maximum: 28, description: "Día límite de pago" };
+const percent = { type: "number", minimum: 0, maximum: 100 };
 const text = (maxLength, minLength) => ({ type: "string", ...(minLength ? { minLength } : {}), maxLength });
 const confirm = { type: "boolean", const: true };
 
@@ -143,10 +144,13 @@ export const tools = [
   { name: "crear_portal_arrendatario", description: "Crea un enlace y una clave nuevos para el arrendatario vigente y revoca el enlace anterior. La clave se muestra una sola vez. Requiere confirm=true.", inputSchema: objectSchema({ property_id: uuid, confirm }, ["property_id", "confirm"]) },
   { name: "crear_cobro", description: "Agrega un cobro al contrato vigente, por ejemplo luz o agua. El arriendo mensual se genera solo. Requiere confirm=true.", inputSchema: objectSchema({ property_id: uuid, period, charge_type: { type: "string", enum: ["electricity", "water", "trash", "common_expense", "adjustment", "other", "rent"] }, concept: text(200, 2), due_date: date, amount_minor: money, notes: text(2000), confirm }, ["property_id", "period", "charge_type", "due_date", "amount_minor", "confirm"]) },
   { name: "agregar_observacion", description: "Deja una observación en el arriendo vigente. Requiere confirm=true.", inputSchema: objectSchema({ property_id: uuid, category: { type: "string", enum: ["payment", "tenant_report", "property", "service", "general"], default: "general" }, content: text(2000, 2), confirm }, ["property_id", "content", "confirm"]) },
+  { name: "consultar_corredora", description: "Condiciones de la corredora por contrato y honorarios que el propietario le debe o ya le pagó. Se calculan sobre rentas conciliadas.", inputSchema: objectSchema({ property_id: uuid }, ["property_id"]) },
+  { name: "guardar_corredora", description: "Registra o reemplaza las condiciones de la corredora para el contrato vigente. Cambiar los porcentajes recalcula los honorarios pendientes. Requiere confirm=true.", inputSchema: objectSchema({ property_id: uuid, broker_name: text(200, 2), broker_email: text(320), brokerage_percent: { ...percent, description: "Porcentaje de la primera renta, por única vez" }, administration_percent: { ...percent, description: "Porcentaje de cada renta recibida" }, contract_signed: { type: "boolean", default: false, description: "Si el contrato de administración está firmado" }, notes: text(2000), confirm }, ["property_id", "broker_name", "brokerage_percent", "administration_percent", "confirm"]) },
+  { name: "pagar_corredora", description: "Registra que el propietario ya pagó un honorario a la corredora. No transfiere dinero. Requiere confirm=true.", inputSchema: objectSchema({ mandate_id: uuid, fee_type: { type: "string", enum: ["brokerage", "administration"] }, period, amount_minor: money, paid_on: date, reference: text(200), confirm }, ["mandate_id", "fee_type", "period", "amount_minor", "paid_on", "confirm"]) },
   { name: "subir_documento", description: "Sube un PDF o imagen local al archivo privado de la propiedad, por ejemplo el contrato firmado (lease) o el inventario (inventory). Queda por revisar en el portal. Requiere confirm=true.", inputSchema: objectSchema({ property_id: uuid, file_path: text(4096, 1), display_name: text(240, 1), document_type: { type: "string", enum: documentTypes }, tags: { type: "array", items: { type: "string" }, maxItems: 10 }, confirm }, ["property_id", "file_path", "display_name", "document_type", "confirm"]) },
 ];
 
-const readOnly = new Set(["listar_propiedades", "resumen_propiedad", "listar_accionables", "verificar_conexion", "listar_contratos", "consultar_contratacion"]);
+const readOnly = new Set(["listar_propiedades", "resumen_propiedad", "listar_accionables", "verificar_conexion", "listar_contratos", "consultar_contratacion", "consultar_corredora"]);
 const destructive = new Set(["cerrar_contrato", "crear_portal_arrendatario"]);
 for (const tool of tools) {
   tool.annotations = { readOnlyHint: readOnly.has(tool.name), destructiveHint: destructive.has(tool.name) };
@@ -174,8 +178,8 @@ function validate(schema, value, name = "") {
     if (value.length < (schema.minItems ?? 0) || value.length > (schema.maxItems ?? Infinity)) fail("cantidad de elementos no permitida.");
     return value.map((item, index) => validate(schema.items, item, `${name}[${index}]`));
   }
-  if (schema.type === "integer") {
-    if (!Number.isSafeInteger(value)) fail("debe ser un número entero.");
+  if (schema.type === "integer" || schema.type === "number") {
+    if (schema.type === "integer" ? !Number.isSafeInteger(value) : !Number.isFinite(value)) fail(schema.type === "integer" ? "debe ser un número entero." : "debe ser un número.");
     if (value < (schema.minimum ?? -Infinity) || value > (schema.maximum ?? Infinity)) fail("está fuera del rango permitido.");
   } else if (typeof value !== schema.type) fail(`debe ser de tipo ${schema.type}.`);
   if (schema.type === "string") {
@@ -204,6 +208,9 @@ const handlers = {
   crear_postulante: ({ property_id, ...body }) => post(`/properties/${property_id}/tenant-applications`, body),
   crear_borrador_contrato: ({ application_id, ...body }) => post(`/tenant-applications/${application_id}/contract-drafts`, body),
   crear_portal_arrendatario: ({ property_id, ...body }) => post(`/properties/${property_id}/tenant-portal`, body),
+  consultar_corredora: ({ property_id }) => api(`/properties/${property_id}/broker-mandates`),
+  guardar_corredora: ({ property_id, ...body }) => api(`/properties/${property_id}/broker-mandates`, { method: "PUT", body }),
+  pagar_corredora: ({ mandate_id, ...body }) => post(`/broker-mandates/${mandate_id}/payments`, body),
   crear_cobro: ({ property_id, ...body }) => post(`/properties/${property_id}/charges`, body),
   agregar_observacion: ({ property_id, ...body }) => post(`/properties/${property_id}/observations`, body),
   agregar_actualizacion_incidente: ({ incident_id, ...body }) => post(`/incidents/${incident_id}/updates`, body),

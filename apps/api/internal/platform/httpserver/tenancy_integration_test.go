@@ -156,6 +156,25 @@ func TestAgentChangesTenant(t *testing.T) {
 	payment := f.call("POST", base+"/payments/from-document", map[string]any{"charge_id": chargeID, "amount_minor": 500000, "payment_date": now.Format("2006-01-02"), "payment_method": "bank_transfer", "document_id": documentID, "confirm": true}, 201)["payment"].(map[string]any)
 	f.call("POST", "/agent/payments/"+payment["id"].(string)+"/confirm", map[string]any{"version": 1}, 200)
 
+	// The broker is owed half of the first rent once, and 5% of what was received.
+	terms := map[string]any{"broker_name": "Corredora Prueba", "brokerage_percent": 50, "administration_percent": 5, "confirm": true}
+	f.call("PUT", base+"/broker-mandates", terms, 200)
+	mandate := f.call("GET", base+"/broker-mandates", nil, 200)["mandates"].([]any)[0].(map[string]any)
+	fees := mandate["fees"].([]any)
+	if len(fees) != 2 || fees[0].(map[string]any)["pending_minor"] != float64(250000) || fees[1].(map[string]any)["pending_minor"] != float64(25000) {
+		t.Fatalf("broker fees = %v", fees)
+	}
+	pay := map[string]any{"fee_type": "administration", "period": period, "amount_minor": 25000, "paid_on": now.Format("2006-01-02"), "confirm": true}
+	payPath := "/agent/broker-mandates/" + mandate["id"].(string) + "/payments"
+	f.call("POST", payPath, pay, 201)
+	f.call("POST", payPath, pay, 409)
+	terms["administration_percent"] = 7.5
+	f.call("PUT", base+"/broker-mandates", terms, 200)
+	fees = f.call("GET", base+"/broker-mandates", nil, 200)["mandates"].([]any)[0].(map[string]any)["fees"].([]any)
+	if got := fees[1].(map[string]any)["pending_minor"]; got != float64(12500) {
+		t.Fatalf("pending after the new percentage = %v, want 12500", got)
+	}
+
 	portal := func() (string, string) {
 		link := f.call("POST", base+"/tenant-portal", map[string]any{"confirm": true}, 201)["link"].(map[string]any)
 		return "/public/tenant-portals/" + link["public_token"].(string) + "/view", link["access_key"].(string)

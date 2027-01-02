@@ -53,6 +53,16 @@ Cada escritura muestra los datos y pregunta antes de guardar. `control-propiedad
 
 Cerrar un contrato es definitivo: anula los arriendos automáticos sin pagos de los meses posteriores y revoca el portal del arrendatario. El mes de cierre sigue cobrándose completo; si corresponde prorratearlo, regístralo aparte.
 
+## Honorarios de la corredora
+
+```bash
+control-propiedades corredora guardar --nombre "Nombre Corredora" --corretaje 50 --administracion 5
+control-propiedades corredora                 # qué se debe por cada renta conciliada
+control-propiedades corredora pagar --tipo administracion --periodo 2027-02 --fecha 2027-02-08
+```
+
+`corredora pagar` sólo deja constancia de un pago ya hecho; no transfiere dinero. Sin `--monto`, anota todo lo pendiente.
+
 ## MCP
 
 ```bash
@@ -69,4 +79,4 @@ npm run build:mcp                                     # verifica y copia los arc
 npm test --workspace=@control-propiedades/mcp
 ```
 
-La API necesita la migración `00017_agent_lease_scopes.sql` antes de desplegarse.
+La API necesita las migraciones hasta `00018_broker_mandates.sql` antes de desplegarse.
