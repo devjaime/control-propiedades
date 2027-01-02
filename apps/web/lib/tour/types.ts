@@ -17,6 +17,8 @@ export type TourLot = { points: Point[]; gate: (Point & { width: number }) | nul
 export type TourLayout = {
   approximate: boolean;
   exterior_color: string;
+  /** Color del muro trasero, si es distinto al resto de la fachada. */
+  rear_color?: string;
   lot: TourLot | null;
   floors: TourFloor[];
   photos: Array<{ document_id: string; room_id: string }>;

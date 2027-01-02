@@ -541,7 +541,7 @@ export class TourScene {
       const inner = half - OVERHANG + WALL / 2, height = inner * PITCH + (OVERHANG - WALL / 2) * PITCH;
       const gable = new THREE.Shape([new THREE.Vector2(-inner, 0), new THREE.Vector2(inner, 0), new THREE.Vector2(inner, 0), new THREE.Vector2(0, height - (OVERHANG - WALL / 2) * PITCH + 0.02)]);
       for (const end of [area.back, area.front]) {
-        const wall = this.mesh(this.roofs, new THREE.ShapeGeometry(gable), this.surfaces.material("stucco", layout.exterior_color), [middle, base, end + (end === area.front ? WALL / 2 : -WALL / 2)]);
+        const wall = this.mesh(this.roofs, new THREE.ShapeGeometry(gable), this.surfaces.material("stucco", (end === area.back && layout.rear_color) || layout.exterior_color), [middle, base, end + (end === area.front ? WALL / 2 : -WALL / 2)]);
         (wall.material as THREE.Material).side = THREE.DoubleSide;
       }
     });
@@ -582,9 +582,9 @@ export class TourScene {
     const length = segment.to - segment.from, middle = (segment.from + segment.to) / 2;
     const sides = [{ room: segment.before, sign: -1 }, { room: segment.after, sign: 1 }].map(({ room, sign }) => ({ sign, room: room && room.kind !== "outdoor" ? room : undefined }));
     const indoor = sides.some(({ room }) => room), outdoor = sides.some(({ room }) => !room);
-    const along = segment.axis === "x", exterior = this.layout?.exterior_color ?? "#e4dccb";
-    const surface = (room: TourRoom | undefined) => (fence ? this.surfaces.material("panels")
-      : !room ? this.surfaces.material("stucco", exterior)
+    const along = segment.axis === "x", exterior = this.layout?.exterior_color ?? "#e4dccb", rear = this.layout?.rear_color || exterior;
+    const surface = (room: TourRoom | undefined, color = exterior) => (fence ? this.surfaces.material("panels")
+      : !room ? this.surfaces.material("stucco", color)
         : shade(room, room.kind === "bathroom" ? this.surfaces.material("wallTiles") : this.surfaces.material("paint", room.wall_color)));
     /** Caja en coordenadas del muro: a lo largo, alto y separación desde su eje. */
     const part = (parent: THREE.Object3D, size: [number, number, number], at: number, y: number, offset: number, material: THREE.Material) => this.mesh(
@@ -598,10 +598,11 @@ export class TourScene {
     const piece = (bottom: number, top: number) => {
       if (top - bottom < 0.01) return;
       const depth = fence ? 0.05 : WALL, full = length + grow.from + grow.to, shift = (grow.to - grow.from) / 2;
-      const edge = () => (outdoor ? surface(undefined) : this.surfaces.material("paint", sides[0].room?.wall_color ?? sides[1].room?.wall_color));
-      const [before, after] = sides.map(({ room }) => surface(room));
+      const edge = (color = exterior) => (outdoor ? surface(undefined, color) : this.surfaces.material("paint", sides[0].room?.wall_color ?? sides[1].room?.wall_color));
+      // El frente es z creciente: lo que mira hacia z decreciente es el muro trasero.
+      const before = surface(sides[0].room, along ? rear : exterior), after = surface(sides[1].room);
       // Caras de BoxGeometry: +x, -x, +y, -y, +z, -z.
-      const faces = along ? [edge(), edge(), edge(), edge(), after, before] : [after, before, edge(), edge(), edge(), edge()];
+      const faces = along ? [edge(), edge(), edge(), edge(), after, before] : [after, before, edge(), edge(), edge(), edge(rear)];
       this.mesh(group, meterBox(along ? full : depth, top - bottom, along ? depth : full), faces, [along ? middle + shift : segment.at, (bottom + top) / 2, along ? segment.at : middle + shift]);
     };
     if (fence) { piece(0, FENCE); return; }

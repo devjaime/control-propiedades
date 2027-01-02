@@ -119,6 +119,7 @@ export function PlanEditor({ layout, floorIndex, roomID, dirty, saving, onRoom, 
         </li>)}</ol><button className="text-button" type="button" onClick={() => setLot(null)}>Quitar deslindes</button></>
         : <button className="secondary-button" type="button" onClick={() => setLot(rectangularLot(layout))}>Definir deslindes</button>}</details>
     <label>Color exterior de la casa<input type="color" value={layout.exterior_color} onChange={(event) => onChange({ ...layout, exterior_color: event.target.value })} /></label>
+    <label>Color del muro trasero<input type="color" value={layout.rear_color || layout.exterior_color} onChange={(event) => onChange({ ...layout, rear_color: event.target.value })} /></label>
     <label className="inline-check"><input type="checkbox" checked={!layout.approximate} onChange={(event) => onChange({ ...layout, approximate: !event.target.checked })} />Las medidas están confirmadas</label>
     <div className="tour-form-actions tour-save-bar"><button className="primary-button" type="button" disabled={!dirty || saving} onClick={onSave}>{saving ? "Guardando…" : "Guardar plano"}</button>{dirty ? <button className="secondary-button" type="button" onClick={onDiscard}>Descartar cambios</button> : null}</div>
   </div>;
