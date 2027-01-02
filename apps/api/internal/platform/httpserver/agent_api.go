@@ -44,7 +44,7 @@ func (app *application) agentPropertyOverview(w http.ResponseWriter, r *http.Req
 	chargeRows, err := app.db.Query(r.Context(), `
 		SELECT id, period, charge_type, concept, to_char(due_date, 'YYYY-MM-DD'),
 		       original_amount_minor, balance_minor, currency_code, status
-		FROM charges WHERE organization_id = $1 AND property_id = $2
+		FROM charges WHERE organization_id = $1 AND property_id = $2 AND status <> 'cancelled'
 		ORDER BY period DESC, charge_type LIMIT 24
 	`, person.OrganizationID, propertyID)
 	if err != nil {

@@ -113,6 +113,11 @@ func NewApplication(logger *slog.Logger, db *pgxpool.Pool, storage ObjectStorage
 			router.Get("/properties", app.listProperties)
 			router.Post("/properties", app.createProperty)
 			router.Get("/properties/{propertyID}", app.getProperty)
+			router.Get("/properties/{propertyID}/tour", app.getPropertyTour)
+			router.Put("/properties/{propertyID}/tour", app.savePropertyTour)
+			router.Post("/properties/{propertyID}/improvements", app.createImprovement)
+			router.Patch("/improvements/{improvementID}", app.updateImprovement)
+			router.Delete("/improvements/{improvementID}", app.deleteImprovement)
 			router.Get("/properties/{propertyID}/incidents", app.listPropertyIncidents)
 			router.Post("/properties/{propertyID}/incidents", app.createIncident)
 			router.Post("/incidents/{incidentID}/updates", app.addIncidentUpdate)
@@ -131,6 +136,9 @@ func NewApplication(logger *slog.Logger, db *pgxpool.Pool, storage ObjectStorage
 			router.Post("/tenant-applications/{applicationID}/contract-drafts", app.createLeaseContractDraft)
 			router.Post("/lease-contract-drafts/{draftID}/review", app.reviewLeaseContractDraft)
 			router.Post("/lease-contract-drafts/{draftID}/signed-document", app.attachSignedLeaseContract)
+			router.Get("/properties/{propertyID}/broker-mandates", app.listBrokerMandates)
+			router.Put("/properties/{propertyID}/broker-mandates", app.saveBrokerMandate)
+			router.Post("/broker-mandates/{mandateID}/payments", app.payBrokerFee)
 			router.Patch("/leases/{leaseID}/terms", app.amendLeaseTerms)
 			router.Patch("/leases/{leaseID}/end", app.endLease)
 			router.Post("/properties/{propertyID}/charges", app.createCharge)
@@ -151,6 +159,7 @@ func NewApplication(logger *slog.Logger, db *pgxpool.Pool, storage ObjectStorage
 		})
 		router.Route("/agent", func(router chi.Router) {
 			router.Use(app.authenticateAgent)
+			router.Get("/session", app.agentSession)
 			router.Get("/properties", app.agentListProperties)
 			router.Get("/properties/{propertyID}/overview", app.agentPropertyOverview)
 			router.Get("/properties/{propertyID}/open-actions", app.agentOpenActions)
@@ -161,6 +170,20 @@ func NewApplication(logger *slog.Logger, db *pgxpool.Pool, storage ObjectStorage
 			router.Post("/payments/{paymentID}/confirm", app.agentConfirmPayment)
 			router.Post("/incidents/{incidentID}/updates", app.agentAddIncidentUpdate)
 			router.Patch("/incident-tasks/{taskID}", app.agentUpdateIncidentTask)
+			router.Get("/properties/{propertyID}/leases", app.agentRead(app.listLeases, "lease:read"))
+			router.Get("/properties/{propertyID}/rental-ledger", app.agentRead(app.getRentalLedger, "lease:read", "rent:read"))
+			router.Get("/properties/{propertyID}/lease-contract-workflow", app.agentRead(app.getLeaseContractWorkflow, "lease:read"))
+			router.Post("/properties/{propertyID}/lease", app.agentConfirmedWrite("lease:write", app.createLease))
+			router.Patch("/leases/{leaseID}/terms", app.agentConfirmedWrite("lease:write", app.amendLeaseTerms))
+			router.Patch("/leases/{leaseID}/end", app.agentConfirmedWrite("lease:write", app.endLease))
+			router.Post("/properties/{propertyID}/tenant-applications", app.agentConfirmedWrite("lease:write", app.createTenantApplication))
+			router.Post("/tenant-applications/{applicationID}/contract-drafts", app.agentConfirmedWrite("lease:write", app.createLeaseContractDraft))
+			router.Post("/properties/{propertyID}/tenant-portal", app.agentConfirmedWrite("lease:write", app.rotateTenantPortalLink))
+			router.Get("/properties/{propertyID}/broker-mandates", app.agentRead(app.listBrokerMandates, "lease:read"))
+			router.Put("/properties/{propertyID}/broker-mandates", app.agentConfirmedWrite("lease:write", app.saveBrokerMandate))
+			router.Post("/broker-mandates/{mandateID}/payments", app.agentConfirmedWrite("rent:write", app.payBrokerFee))
+			router.Post("/properties/{propertyID}/charges", app.agentConfirmedWrite("rent:write", app.createCharge))
+			router.Post("/properties/{propertyID}/observations", app.agentConfirmedWrite("rent:write", app.createRentalObservation))
 		})
 	})
 	return router
@@ -1024,15 +1047,18 @@ func normalizeTagSlice(values []string) []string {
 	return tags
 }
 
-func audit(ctx context.Context, tx pgx.Tx, person principal, action, entityType, entityID string, previous, next any) error {
-	actorType := "user"
+func auditActorType(person principal) string {
 	if person.AuthKind == "agent" {
-		actorType = "agent"
+		return "agent"
 	}
+	return "user"
+}
+
+func audit(ctx context.Context, tx pgx.Tx, person principal, action, entityType, entityID string, previous, next any) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO audit_events (
 			organization_id, actor_type, actor_id, action, entity_type, entity_id, previous_state, new_state
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`, person.OrganizationID, actorType, person.UserID, action, entityType, entityID, previous, next)
+	`, person.OrganizationID, auditActorType(person), person.UserID, action, entityType, entityID, previous, next)
 	return err
 }

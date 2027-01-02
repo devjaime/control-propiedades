@@ -16,6 +16,7 @@ import (
 
 var hermesAgentScopes = []string{
 	"property:read", "incident:read", "incident:update", "rent:read", "document:write", "rent:write",
+	"lease:read", "lease:write",
 }
 
 type agentTokenResponse struct {

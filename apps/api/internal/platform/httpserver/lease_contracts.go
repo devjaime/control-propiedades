@@ -251,7 +251,7 @@ func (app *application) createTenantApplication(w http.ResponseWriter, r *http.R
 		return
 	}
 	application.Documents = make([]tenantApplicationDocumentResponse, 0)
-	_, _ = app.db.Exec(r.Context(), `INSERT INTO audit_events (organization_id,actor_type,actor_id,action,entity_type,entity_id,new_state) VALUES ($1,'user',$2,'tenant_application.created','tenant_application',$3,$4)`, person.OrganizationID, person.UserID, application.ID, application)
+	_, _ = app.db.Exec(r.Context(), `INSERT INTO audit_events (organization_id,actor_type,actor_id,action,entity_type,entity_id,new_state) VALUES ($1,$5,$2,'tenant_application.created','tenant_application',$3,$4)`, person.OrganizationID, person.UserID, application.ID, application, auditActorType(person))
 	writeJSON(w, http.StatusCreated, map[string]any{"application": application})
 }
 

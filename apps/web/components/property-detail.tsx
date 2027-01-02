@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { APIError, api, formatBytes, uploadDocumentDirect } from "@/lib/api";
 import type { Document, Property, User } from "@/lib/types";
 import { AppHeader } from "./app-header";
+import { BrokerFees } from "./broker-fees";
 import { BrokerageHistory } from "./brokerage-history";
 import { DocumentList } from "./document-list";
 import { IncidentTracker } from "./incident-tracker";
@@ -60,9 +61,10 @@ export function PropertyDetail({ id }: { id: string }) {
 
   if (!property || !user) return <main className="loading-screen">{error || "Cargando expediente…"}</main>;
   return <><AppHeader organization={user.organization} /><main className="app-main property-page"><Link className="back-link" href="/panel">← Todas las propiedades</Link><section className="property-hero"><div><p className="eyebrow">Expediente individual</p><h1>{property.name}</h1><p>{property.address_line} · {property.commune}, {property.region}</p></div><span className="status-badge">{property.status}</span></section>
-    <nav className="property-menu" aria-label="Secciones de la propiedad"><a href="#arriendo">Arriendo y pagos</a><a href="#contratos">Contratación</a><a href="#acceso-abogado">Acceso abogado</a><a href="#seguimiento-arrendatario">Portal compartido</a><a href="#incidentes">Incidentes</a>{documents.some((document) => document.tags.includes("corredora")) ? <a href="#corredora">Corredora</a> : null}<a href="#documentos">Documentos</a></nav>
+    <nav className="property-menu" aria-label="Secciones de la propiedad"><Link href={`/propiedades/${id}/recorrido`}>Recorrido 3D y mejoras</Link><a href="#arriendo">Arriendo y pagos</a><a href="#honorarios">Honorarios</a><a href="#contratos">Contratación</a><a href="#acceso-abogado">Acceso abogado</a><a href="#seguimiento-arrendatario">Portal compartido</a><a href="#incidentes">Incidentes</a>{documents.some((document) => document.tags.includes("corredora")) ? <a href="#corredora">Corredora</a> : null}<a href="#documentos">Documentos</a></nav>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     <RentalLedger propertyID={id} />
+    <BrokerFees propertyID={id} />
     <LeaseContractBuilder propertyID={id} />
     <LegalCaseManager propertyID={id} />
     <TenantPortalManager propertyID={id} />
