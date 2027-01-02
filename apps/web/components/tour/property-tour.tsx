@@ -32,6 +32,7 @@ export function PropertyTour({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>("improvements");
   const [mode, setMode] = useState<TourMode>("model");
   const [floor, setFloor] = useState(0);
+  const [roof, setRoof] = useState(true);
   const [roomID, setRoomID] = useState("");
   const [here, setHere] = useState<TourRoom | undefined>();
   const [placing, setPlacing] = useState(false);
@@ -118,12 +119,13 @@ export function PropertyTour({ id }: { id: string }) {
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     <div className="tour-layout">
       <section className="tour-stage" aria-label="Vista 3D">
-        <TourStage layout={layout} improvements={improvements} selected={selected} draft={draft} placing={placing} mode={mode} floor={floor} focus={focus}
+        <TourStage layout={layout} improvements={improvements} selected={selected} draft={draft} placing={placing} mode={mode} floor={floor} roof={roof && !placing} focus={focus}
           onPickSpot={(spot) => { setDraft(spot); setPlacing(false); setTab("improvements"); }}
           onPickImprovement={(pin) => { setSelected(pin); setTab("improvements"); }}
           onRoomChange={(next) => { setHere(next); if (next) setRoomID(next.id); }} />
         <div className="tour-toolbar">
           <div className="tour-switch" role="group" aria-label="Tipo de vista"><button type="button" aria-pressed={mode === "model"} onClick={() => setMode("model")}>Maqueta</button><button type="button" aria-pressed={mode === "walk"} onClick={() => { if (mode !== "walk") setFloor(0); setMode("walk"); }}>Recorrer</button></div>
+          {mode === "model" && floor === layout.floors.length - 1 ? <div className="tour-switch"><button type="button" aria-pressed={roof} onClick={() => setRoof(!roof)}>Techo</button></div> : null}
           {layout.floors.length > 1 ? <div className="tour-switch" role="group" aria-label="Piso">{layout.floors.map((item, index) => <button key={index} type="button" aria-pressed={index === floor} onClick={() => setFloor(index)}>{item.name}</button>)}</div> : null}
         </div>
         <div className="tour-footer">
