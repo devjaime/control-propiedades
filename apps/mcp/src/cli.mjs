@@ -16,6 +16,7 @@ const spanish = {
   documentType: { contrato: "lease", anexo: "annex", inventario: "inventory", inspeccion: "inspection", foto: "photo", servicio: "utility", "gastos-comunes": "common_expense", seguro: "insurance", cotizacion: "quote", factura: "invoice", garantia: "warranty", escritura: "deed", certificado: "certificate", otro: "other" },
   guarantee: { ninguna: "none", codeudor: "co_debtor", seguro: "insurance" },
   updateType: { nota: "note", contacto: "tenant_contact", constructora: "builder_claim", seguro: "insurance_claim", inspeccion: "inspection", estado: "status_change" },
+  feeType: { corretaje: "brokerage", administracion: "administration" },
   taskStatus: { pendiente: "pending", completada: "completed", cancelada: "cancelled" },
   adjustment: { ninguno: "none", ipc: "ipc" },
 };
@@ -35,6 +36,7 @@ const commands = {
   "resumen": { tool: "resumen_propiedad", help: "Ficha, cobros recientes e incidentes", show: showOverview },
   "contratos": { tool: "listar_contratos", help: "Contratos de la propiedad, con deuda y pagos por conciliar", show: showLeases },
   "arriendo": { tool: "consultar_arriendo", help: "Cobros y pagos de un mes", flags: { periodo: "period" }, show: showLedger },
+  "corredora": { tool: "consultar_corredora", help: "Condiciones de la corredora y honorarios por pagar", show: showBroker },
   "contratacion": { tool: "consultar_contratacion", help: "Postulantes y borradores de contrato", show: showWorkflow },
   "tareas": { tool: "listar_accionables", help: "Tareas pendientes de incidentes", show: showActions },
   "contrato cerrar": { tool: "cerrar_contrato", help: "Cierra el contrato vigente", flags: { fecha: "ended_on", motivo: "reason", tipo: ["status", spanish.endKind] }, prepare: prepareClose, done: value => `Contrato cerrado. Arriendos futuros anulados: ${value.cancelled_charges}. El portal del arrendatario quedó revocado.` },
@@ -43,6 +45,8 @@ const commands = {
   "contrato borrador": { tool: "crear_borrador_contrato", help: "Genera PDF y DOCX para un postulante", flags: { postulante: "application_id", arrendador: "landlord_name", "arrendador-rut": "landlord_identifier", "arrendador-domicilio": "landlord_address", "arrendador-correo": "landlord_email", inicio: "starts_on", termino: "ends_on", renta: "rent_amount_minor", "dia-pago": "payment_day", "garantia-meses": "deposit_months", "reajuste-meses": "adjustment_frequency_months", "aviso-dias": "notice_days", garantia: ["additional_guarantee", spanish.guarantee], "garantia-detalle": "additional_guarantee_text", servicios: "utilities_responsibility", condiciones: "special_terms" }, done: value => `Borrador v${value.draft.draft_version} creado. Revísalo en el portal, sección Contratación.` },
   "postulante crear": { tool: "crear_postulante", help: "Registra a un interesado", flags: { nombre: "full_name", rut: "identifier", correo: "email", telefono: "phone", domicilio: "current_address", profesion: "profession", "estado-civil": "marital_status", nacionalidad: "nationality", empleador: "employer", ingresos: "monthly_income_minor", ocupantes: "authorized_occupants", notas: "notes" }, done: value => `Postulante registrado: ${value.application.id}` },
   "portal crear": { tool: "crear_portal_arrendatario", help: "Crea enlace y clave nuevos para el arrendatario", done: value => `Enlace: ${value.link.url}\nClave (se muestra una sola vez): ${value.link.access_key}` },
+  "corredora guardar": { tool: "guardar_corredora", help: "Registra o cambia las condiciones de la corredora", flags: { nombre: "broker_name", correo: "broker_email", corretaje: "brokerage_percent", administracion: "administration_percent", firmado: "contract_signed", notas: "notes" }, done: () => "Condiciones de la corredora guardadas." },
+  "corredora pagar": { tool: "pagar_corredora", help: "Anota un honorario que ya pagaste a la corredora", flags: { tipo: ["fee_type", spanish.feeType], periodo: "period", fecha: "paid_on", monto: "amount_minor", referencia: "reference" }, prepare: prepareBrokerPayment, done: () => "Pago a la corredora registrado." },
   "cobro crear": { tool: "crear_cobro", help: "Agrega luz, agua u otro cobro", flags: { periodo: "period", tipo: ["charge_type", spanish.chargeType], concepto: "concept", vence: "due_date", monto: "amount_minor", notas: "notes" }, done: value => `Cobro creado: ${value.charge.concept}, ${money(value.charge.original_amount_minor)}.` },
   "pago subir": { tool: "subir_comprobante_pago", help: "Sube un comprobante y registra el abono", flags: { cobro: "charge_id", archivo: "file_path", monto: "amount_minor", fecha: "payment_date", medio: ["payment_method", spanish.method], referencia: "bank_reference", notas: "observations" }, done: value => `Pago registrado, por conciliar: ${value.payment.id}` },
   "pago confirmar": { tool: "confirmar_pago", help: "Concilia un pago revisado", flags: { pago: "payment_id" }, extra: { periodo: "Mes del cobro, si no es el actual" }, prepare: preparePayment, done: value => value.receipt ? `Pago conciliado. Comprobante ${value.receipt.folio} emitido.` : "Pago conciliado. El cobro todavía tiene saldo." },
@@ -96,6 +100,14 @@ function showWorkflow({ applications, drafts }) {
     list(["BORRADOR", "ESTADO", "CREADO", "ID"], drafts, item => [`v${item.draft_version}`, label(item.status), item.created_at, item.id], "Sin borradores."),
   ].join("\n\n");
 }
+function showBroker({ mandates }) {
+  if (!mandates.length) return "No hay una corredora registrada.";
+  return mandates.map(item => [
+    `${item.broker_name} · arriendo de ${item.tenant_name}`,
+    `${item.brokerage_percent}% de la primera renta y ${item.administration_percent}% de cada renta${item.contract_signed ? "" : " · condiciones provisorias, sin contrato firmado"}`,
+    list(["PERÍODO", "HONORARIO", "MONTO", "PAGADO", "PENDIENTE"], item.fees, fee => [fee.period, Object.keys(spanish.feeType).find(key => spanish.feeType[key] === fee.fee_type), money(fee.amount_minor), money(fee.paid_minor), money(fee.pending_minor)], "Todavía no se debe nada: no hay rentas conciliadas de este contrato."),
+  ].join("\n")).join("\n\n");
+}
 function showActions({ actions }) {
   return list(["INCIDENTE", "TAREA", "PRIORIDAD", "VENCE", "VERSIÓN", "ID"], actions, item => [item.reference, item.title, item.priority, item.due_on ?? "", item.version, item.task_id], "Sin tareas pendientes.");
 }
@@ -107,6 +119,15 @@ async function prepareClose(args) {
   delete args.property_id;
   args.lease_id = lease.id;
   return [["arrendatario", lease.tenant_name], ["deuda vencida registrada", money(lease.overdue_minor)], ["pagos por conciliar", lease.pending_payments]];
+}
+async function prepareBrokerPayment(args) {
+  const { mandates } = await callTool("consultar_corredora", { property_id: args.property_id });
+  const matches = mandates.filter(item => item.fees.some(fee => fee.fee_type === args.fee_type && fee.period === args.period && fee.pending_minor > 0));
+  if (matches.length !== 1) throw new Error("No hay un honorario pendiente de ese tipo y período. Revísalo con: control-propiedades corredora");
+  delete args.property_id;
+  args.mandate_id = matches[0].id;
+  args.amount_minor ??= matches[0].fees.find(fee => fee.fee_type === args.fee_type && fee.period === args.period).pending_minor;
+  return [["corredora", matches[0].broker_name]];
 }
 async function preparePayment(args, extra) {
   const { payments } = await callTool("consultar_arriendo", { property_id: args.property_id, ...(extra.periodo ? { period: extra.periodo } : {}) });
@@ -132,6 +153,10 @@ function parseValue(name, flag, schema, raw) {
   if (Array.isArray(flag)) {
     if (Object.hasOwn(flag[1], raw)) return flag[1][raw];
     throw new Error(`--${name} debe ser uno de: ${Object.keys(flag[1]).join(", ")}.`);
+  }
+  if (schema.type === "number") {
+    if (!/^\d+([.,]\d+)?%?$/.test(raw)) throw new Error(`--${name} debe ser un porcentaje, por ejemplo 5 o 5,5.`);
+    return Number(raw.replace("%", "").replace(",", "."));
   }
   if (schema.type !== "integer") return raw;
   // Acepta 450000, 450.000 y $450.000; rechaza lo que pueda leerse de dos maneras.
@@ -192,7 +217,7 @@ async function main(argv) {
     if (values[flag] === undefined) continue;
     args[target(key)] = typeof values[flag] === "boolean" ? values[flag] : parseValue(flag, key, schema.properties[target(key)], values[flag]);
   }
-  const missing = Object.entries(flags).filter(([, key]) => schema.required.includes(target(key)) && args[target(key)] === undefined).map(([flag]) => `--${flag}`);
+  const missing = Object.entries(flags).filter(([, key]) => schema.required.includes(target(key)) && args[target(key)] === undefined && !(command.prepare === prepareBrokerPayment && key === "amount_minor")).map(([flag]) => `--${flag}`);
   if (missing.length) throw new Error(`Faltan datos: ${missing.join(", ")}.\n\n${commandUsage(name, command)}`);
 
   const details = [];
@@ -203,7 +228,7 @@ async function main(argv) {
   }
   if (command.prepare) details.push(...await command.prepare(args, values));
   if (isWrite(command)) {
-    const shown = Object.entries(args).filter(([key]) => !["property_id", "lease_id", "version"].includes(key)).map(([key, value]) => {
+    const shown = Object.entries(args).filter(([key]) => !["property_id", "lease_id", "mandate_id", "version"].includes(key)).map(([key, value]) => {
       const entry = Object.entries(flags).find(([, item]) => target(item) === key);
       const friendly = Array.isArray(entry?.[1]) ? Object.entries(entry[1][1]).find(([, item]) => item === value)?.[0] : undefined;
       return [entry?.[0] ?? key, friendly ?? (/_minor$/.test(key) ? money(value) : typeof value === "object" ? JSON.stringify(value) : value)];
