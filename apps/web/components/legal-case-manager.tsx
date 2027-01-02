@@ -17,10 +17,8 @@ export function LegalCaseManager({ propertyID }: { propertyID: string }) {
   const [message, setMessage] = useState("");
   const [working, setWorking] = useState(false);
 
-  const refresh = useCallback(async () => {
-    const result = await api<{ links: LegalCaseLink[] }>(`/properties/${propertyID}/legal-case-links`);
-    setLinks(result.links);
-  }, [propertyID]);
+  const refresh = useCallback(() => api<{ links: LegalCaseLink[] }>(`/properties/${propertyID}/legal-case-links`)
+    .then((result) => setLinks(result.links)), [propertyID]);
 
   useEffect(() => {
     refresh().catch((caught) => setError(caught instanceof Error ? caught.message : "No fue posible consultar los accesos legales."));
