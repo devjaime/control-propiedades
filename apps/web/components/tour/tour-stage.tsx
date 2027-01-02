@@ -11,9 +11,9 @@ const controls: Array<{ key: MoveKey; label: string; symbol: string }> = [
   { key: "back", label: "Retroceder", symbol: "↓" }, { key: "right", label: "Ir a la derecha", symbol: "→" },
 ];
 
-export function TourStage({ layout, improvements, selected, draft, placing, mode, floor, focus, onPickSpot, onPickImprovement, onRoomChange }: {
+export function TourStage({ layout, improvements, selected, draft, placing, mode, floor, roof, focus, onPickSpot, onPickImprovement, onRoomChange }: {
   layout: TourLayout; improvements: Improvement[]; selected: string; draft: Spot | null; placing: boolean;
-  mode: TourMode; floor: number; focus: FocusRequest | null;
+  mode: TourMode; floor: number; roof: boolean; focus: FocusRequest | null;
   onPickSpot: (spot: Spot) => void; onPickImprovement: (id: string) => void; onRoomChange: (room: TourRoom | undefined) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -39,6 +39,7 @@ export function TourStage({ layout, improvements, selected, draft, placing, mode
   useEffect(() => { scene.current?.setLayout(layout); }, [layout]);
   useEffect(() => { scene.current?.setImprovements(improvements, selected, draft); }, [improvements, selected, draft]);
   useEffect(() => { scene.current?.setPlacing(placing); }, [placing]);
+  useEffect(() => { scene.current?.setRoof(roof); }, [roof]);
   useEffect(() => { scene.current?.setView(mode, floor); }, [mode, floor]);
   useEffect(() => {
     if (focus?.spot) scene.current?.focus(focus.spot);

@@ -68,6 +68,7 @@ Actualizado el 16 de julio de 2026.
 ### Recorrido 3D y mejoras
 
 - Maqueta 3D y recorrido en primera persona generados desde un plano editable en metros.
+- Materiales, luz, puertas, ventanas, techo y artefactos fijos dibujados en el navegador; su ubicación exacta es una estimación a partir del plano.
 - Plano de partida DOCA 63 según las láminas de arquitectura L1 y L2, o un recinto vacío para otras propiedades.
 - Terreno con deslindes irregulares y cálculo de su superficie.
 - Fotografías del expediente ubicadas por recinto.

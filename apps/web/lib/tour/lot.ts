@@ -36,6 +36,23 @@ export function lotFences(lot: TourLot): LotSide[] {
   });
 }
 
+/** Tramo que ocupa el portón, sobre el deslinde más cercano. */
+export function lotGate(lot: TourLot): LotSide | null {
+  const gate = lot.gate;
+  if (!gate) return null;
+  const side = lotSides(lot).reduce((best, item) => (project(item, gate).distance < project(best, gate).distance ? item : best));
+  const { at } = project(side, gate), half = gate.width / 2 / sideLength(side);
+  const point = (t: number) => ({ x: side.from.x + (side.to.x - side.from.x) * t, z: side.from.z + (side.to.z - side.from.z) * t });
+  return { from: point(Math.max(0, at - half)), to: point(Math.min(1, at + half)) };
+}
+
+/** Indica si dos tramos están sobre la misma línea, como la reja y su portón. */
+export function aligned(one: LotSide, other: LotSide): boolean {
+  const length = sideLength(other) || 1;
+  const offset = (point: Point) => Math.abs((point.x - other.from.x) * (other.to.z - other.from.z) - (point.z - other.from.z) * (other.to.x - other.from.x)) / length;
+  return offset(one.from) < 0.05 && offset(one.to) < 0.05;
+}
+
 export function touchesFence(fences: LotSide[], x: number, z: number, radius: number): boolean {
   return fences.some((side) => project(side, { x, z }).distance < radius);
 }
