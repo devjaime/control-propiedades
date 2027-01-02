@@ -9,6 +9,7 @@ import { BrokerageHistory } from "./brokerage-history";
 import { DocumentList } from "./document-list";
 import { IncidentTracker } from "./incident-tracker";
 import { LeaseContractBuilder } from "./lease-contract-builder";
+import { LegalCaseManager } from "./legal-case-manager";
 import { RentalLedger } from "./rental-ledger";
 import { TenantPortalManager } from "./tenant-portal-manager";
 
@@ -59,10 +60,11 @@ export function PropertyDetail({ id }: { id: string }) {
 
   if (!property || !user) return <main className="loading-screen">{error || "Cargando expediente…"}</main>;
   return <><AppHeader organization={user.organization} /><main className="app-main property-page"><Link className="back-link" href="/panel">← Todas las propiedades</Link><section className="property-hero"><div><p className="eyebrow">Expediente individual</p><h1>{property.name}</h1><p>{property.address_line} · {property.commune}, {property.region}</p></div><span className="status-badge">{property.status}</span></section>
-    <nav className="property-menu" aria-label="Secciones de la propiedad"><a href="#arriendo">Arriendo y pagos</a><a href="#contratos">Contratación</a><a href="#seguimiento-arrendatario">Portal compartido</a><a href="#incidentes">Incidentes</a>{documents.some((document) => document.tags.includes("corredora")) ? <a href="#corredora">Corredora</a> : null}<a href="#documentos">Documentos</a></nav>
+    <nav className="property-menu" aria-label="Secciones de la propiedad"><a href="#arriendo">Arriendo y pagos</a><a href="#contratos">Contratación</a><a href="#acceso-abogado">Acceso abogado</a><a href="#seguimiento-arrendatario">Portal compartido</a><a href="#incidentes">Incidentes</a>{documents.some((document) => document.tags.includes("corredora")) ? <a href="#corredora">Corredora</a> : null}<a href="#documentos">Documentos</a></nav>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     <RentalLedger propertyID={id} />
     <LeaseContractBuilder propertyID={id} />
+    <LegalCaseManager propertyID={id} />
     <TenantPortalManager propertyID={id} />
     <IncidentTracker propertyID={id} onDocumentUploaded={(document) => setDocuments((current) => [document, ...current])} />
     <BrokerageHistory documents={documents} />

@@ -334,3 +334,88 @@ export type TenantPortalIncident = {
     url: string;
   }>;
 };
+
+export type LegalCaseLink = {
+  id: string;
+  property_id: string;
+  lawyer_name: string;
+  lawyer_email: string;
+  token_prefix: string;
+  status: "active" | "revoked";
+  url?: string;
+  expires_at: string;
+  last_accessed_at: string | null;
+  access_count: number;
+  created_at: string;
+  access_events: Array<{
+    id: string;
+    event_type: "case_viewed" | "document_downloaded";
+    document_id: string;
+    document_name: string;
+    occurred_at: string;
+  }>;
+};
+
+export type LegalCaseData = {
+  share: { lawyer_name: string; expires_at: string };
+  property: { name: string; address_line: string; commune: string; region: string };
+  leases: Array<{
+    id: string;
+    tenant_name: string;
+    starts_on: string;
+    ends_on: string;
+    status: string;
+    rent_amount_minor: number;
+    currency_code: string;
+    payment_day: number;
+    schedule_kind: "contractual" | "special_agreement";
+    agreement_notes: string;
+    special_terms: string;
+    vacate_notice_months: number;
+    vacate_notice_days: number;
+    installments: LeaseInstallment[];
+  }>;
+  charges: Charge[];
+  payments: Payment[];
+  observations: RentalObservation[];
+  incidents: Array<{
+    id: string;
+    reference: string;
+    title: string;
+    summary: string;
+    status: string;
+    priority: string;
+    habitability: "unaffected" | "partially_affected" | "uninhabitable";
+    event_date: string;
+    tasks: Array<{ id: string; title: string; priority: string; status: string; due_on: string | null }>;
+    updates: Array<{ id: string; update_type: string; content: string; occurred_at: string }>;
+    documents: Array<{ id: string; display_name: string; original_name: string; mime_type: string; document_date: string }>;
+  }>;
+  documents: Array<{
+    id: string;
+    document_type: string;
+    display_name: string;
+    original_name: string;
+    mime_type: string;
+    size_bytes: number;
+    sha256: string;
+    tags: string[];
+    status: string;
+    document_date: string;
+    period: string;
+    issuer: string;
+    amount_minor: number;
+    currency_code: string;
+    confidentiality: "internal" | "confidential" | "restricted";
+    created_at: string;
+  }>;
+  applications: Array<{
+    id: string;
+    full_name: string;
+    status: string;
+    commercial_report_provenance_confirmed: boolean;
+    notes: string;
+    created_at: string;
+  }>;
+  generated_at: string;
+};

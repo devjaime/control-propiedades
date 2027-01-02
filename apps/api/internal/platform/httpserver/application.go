@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -53,10 +54,12 @@ type Options struct {
 }
 
 type application struct {
-	logger  *slog.Logger
-	db      *pgxpool.Pool
-	storage ObjectStorage
-	options Options
+	logger              *slog.Logger
+	db                  *pgxpool.Pool
+	storage             ObjectStorage
+	options             Options
+	legalCaseSchemaOnce sync.Once
+	legalCaseSchemaErr  error
 }
 
 type contextKey string
@@ -94,6 +97,8 @@ func NewApplication(logger *slog.Logger, db *pgxpool.Pool, storage ObjectStorage
 		router.Get("/public/receipts/{token}", app.verifyRentReceipt)
 		router.Post("/public/tenant-portals/{token}/view", app.viewTenantPortal)
 		router.Post("/public/tenant-portals/{token}/documents/{documentID}/download", app.downloadTenantPortalDocument)
+		router.Post("/public/legal-cases/{token}/view", app.viewLegalCase)
+		router.Post("/public/legal-cases/{token}/documents/{documentID}/download", app.downloadLegalCaseDocument)
 		router.Route("/auth", func(router chi.Router) {
 			router.Post("/register", app.register)
 			router.Post("/login", app.login)
@@ -115,6 +120,9 @@ func NewApplication(logger *slog.Logger, db *pgxpool.Pool, storage ObjectStorage
 			router.Patch("/incident-tasks/{taskID}", app.updateIncidentTask)
 			router.Get("/properties/{propertyID}/tenant-portal", app.getTenantPortalLink)
 			router.Post("/properties/{propertyID}/tenant-portal", app.rotateTenantPortalLink)
+			router.Get("/properties/{propertyID}/legal-case-links", app.listLegalCaseLinks)
+			router.Post("/properties/{propertyID}/legal-case-links", app.createLegalCaseLink)
+			router.Post("/properties/{propertyID}/legal-case-links/{linkID}/revoke", app.revokeLegalCaseLink)
 			router.Get("/properties/{propertyID}/rental-ledger", app.getRentalLedger)
 			router.Post("/properties/{propertyID}/lease", app.createLease)
 			router.Get("/properties/{propertyID}/lease-contract-workflow", app.getLeaseContractWorkflow)
@@ -149,6 +157,7 @@ func NewApplication(logger *slog.Logger, db *pgxpool.Pool, storage ObjectStorage
 			router.Post("/properties/{propertyID}/document-uploads", app.agentInitiateDocumentUpload)
 			router.Post("/document-uploads/{uploadID}/complete", app.agentCompleteDocumentUpload)
 			router.Post("/properties/{propertyID}/payments/from-document", app.agentCreatePaymentFromDocument)
+			router.Post("/properties/{propertyID}/legal-case-links", app.agentCreateLegalCaseLink)
 			router.Post("/payments/{paymentID}/confirm", app.agentConfirmPayment)
 			router.Post("/incidents/{incidentID}/updates", app.agentAddIncidentUpdate)
 			router.Patch("/incident-tasks/{taskID}", app.agentUpdateIncidentTask)
